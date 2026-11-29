@@ -4,7 +4,7 @@ import BrandMark from '@/components/BrandMark';
 import MadeByMilysec from '@/components/MadeByMilysec';
 
 export const metadata: Metadata = {
-  title: 'Brand',
+  title: 'Brand Kit — Logo & Colors',
   description: `${SITE_NAME} brand kit — logo, colors, usage. Bare shield mark only.`,
   alternates: { canonical: `${SITE_URL}/brand` },
 };

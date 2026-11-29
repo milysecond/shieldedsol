@@ -304,3 +304,17 @@ export async function tursoHealth(): Promise<{
     };
   }
 }
+
+/**
+ * Latest TVL snapshot per protocol within a recent window (cheap, bounded scan).
+ * Used for server-rendered SEO/AEO copy and llms.txt.
+ */
+export async function getRecentTvlSnapshots(sinceIso: string) {
+  return execute(
+    `SELECT protocol_name, tvl_usd, timestamp FROM tvl_snapshots
+     WHERE timestamp >= ?
+     ORDER BY timestamp DESC
+     LIMIT 600`,
+    [sinceIso]
+  );
+}

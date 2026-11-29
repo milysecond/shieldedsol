@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import HistoryView from '@/components/HistoryView';
 import { SITE_NAME, SITE_URL } from '@/lib/constants';
 
-const TITLE = 'TVL History';
+const TITLE = 'Solana Privacy TVL History — Charts & All-Time Highs';
 const DESCRIPTION =
-  'Explore historical Solana privacy protocol TVL on Shielded Sol — charts, protocol breakdowns, averages, and all-time highs.';
+  'Historical TVL for Solana privacy protocols — Privacy Cash, Helius Rings, Umbra, Cloak and more. Daily charts, protocol breakdowns, averages and all-time highs from on-chain data.';
 
 export const metadata: Metadata = {
   title: TITLE,
