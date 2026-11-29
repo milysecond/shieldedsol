@@ -9,7 +9,7 @@ const OG_IMAGE = `${SITE_URL}/api/og?v=20261112a`;
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: `${SITE_NAME} - Real-Time Solana Privacy Pool Tracker`,
+    default: `${SITE_NAME} — Solana Privacy Protocol TVL Tracker`,
     template: `%s | ${SITE_NAME}`,
   },
   description:
@@ -97,6 +97,12 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
         <link
+          rel="alternate"
+          type="text/plain"
+          title="llms.txt"
+          href="/llms.txt"
+        />
+        <link
           href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
           rel="stylesheet"
         />
@@ -107,10 +113,34 @@ export default function RootLayout({
               {
                 '@context': 'https://schema.org',
                 '@type': 'WebSite',
+                '@id': `${SITE_URL}/#website`,
                 name: SITE_NAME,
+                alternateName: ['ShieldedSol', 'shieldedsol.com'],
                 url: SITE_URL,
-                description: 'Track Solana privacy protocol TVL in real-time',
-                image: `${SITE_URL}/logo.png`,
+                description:
+                  'Live TVL tracker for Solana privacy protocols: Privacy Cash, Helius Rings, Umbra, Cloak, Arcium and more.',
+                inLanguage: 'en',
+                publisher: { '@id': `${SITE_URL}/#organization` },
+              },
+              {
+                '@context': 'https://schema.org',
+                '@type': 'Organization',
+                '@id': `${SITE_URL}/#organization`,
+                name: SITE_NAME,
+                alternateName: 'ShieldedSol',
+                url: SITE_URL,
+                logo: {
+                  '@type': 'ImageObject',
+                  url: `${SITE_URL}/logo.png`,
+                  width: 192,
+                  height: 192,
+                },
+                description:
+                  'Independent tracker of total value locked in Solana privacy protocols, measured from on-chain balances.',
+                sameAs: [
+                  'https://x.com/shieldedsol',
+                  'https://github.com/milysecond/shieldedsol',
+                ],
               },
               {
                 '@context': 'https://schema.org',
@@ -118,22 +148,16 @@ export default function RootLayout({
                 name: SITE_NAME,
                 url: SITE_URL,
                 description:
-                  'Real-time Solana privacy pool TVL tracker. Monitor Privacy Cash, Umbra, Cloak and other privacy protocols with live balances, historical charts, and alerts.',
+                  'Real-time Solana privacy pool TVL tracker with live on-chain balances, historical charts, TVL alerts and a free public API.',
                 applicationCategory: 'FinanceApplication',
                 operatingSystem: 'Web',
+                isAccessibleForFree: true,
                 offers: {
                   '@type': 'Offer',
                   price: '0',
                   priceCurrency: 'USD',
                 },
-              },
-              {
-                '@context': 'https://schema.org',
-                '@type': 'Organization',
-                name: SITE_NAME,
-                url: SITE_URL,
-                logo: `${SITE_URL}/logo.png`,
-                sameAs: ['https://x.com/shieldedsol'],
+                publisher: { '@id': `${SITE_URL}/#organization` },
               },
             ]),
           }}

@@ -4,9 +4,9 @@ import MadeByMilysec from '@/components/MadeByMilysec';
 import BrandMark from '@/components/BrandMark';
 
 export const metadata: Metadata = {
-  title: 'Developers — API, MCP & SDK',
+  title: 'Solana Privacy TVL API — Free JSON API & OpenAPI',
   description:
-    'Public API, TypeScript SDK, and MCP server for Shielded Sol privacy TVL data.',
+    'Free public JSON API for Solana privacy protocol TVL: live on-chain balances for Privacy Cash, Helius Rings, Umbra, Cloak and more, plus TVL history and an OpenAPI 3.1 spec. No API key, CORS open.',
   alternates: { canonical: `${SITE_URL}/developers` },
 };
 

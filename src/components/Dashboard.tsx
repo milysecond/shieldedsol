@@ -62,6 +62,8 @@ type DisplayUnit = 'sol' | 'usd';
 type DashboardProps = {
   /** From /p/[slug] route */
   initialProtocolSlug?: string;
+  /** Server-rendered SEO/AEO content shown above the footer */
+  children?: React.ReactNode;
 };
 
 function fmtShareUsd(n: number): string {
@@ -171,6 +173,7 @@ function segmentColor(i: number, _accent = false): string {
 
 export default function Dashboard({
   initialProtocolSlug = '',
+  children,
 }: DashboardProps) {
   const [data, setData] = useState<ProtocolsResponse | null>(null);
   const [chartHistory, setChartHistory] = useState<HistoryPoint[]>([]);
@@ -1474,6 +1477,8 @@ export default function Dashboard({
 
         <DonationWallet />
       </main>
+
+      {children}
 
       <footer className="site-footer">
         <div className="footer-left">

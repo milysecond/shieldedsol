@@ -9,7 +9,7 @@ import MadeByMilysec from '@/components/MadeByMilysec';
 import BrandMark from '@/components/BrandMark';
 
 export const metadata: Metadata = {
-  title: 'Things to Look Out For',
+  title: 'Solana Privacy Projects to Watch — Not Yet Tracked',
   description:
     'Solana privacy rails, hybrids, and infra not yet scored in Shielded Sol live pool TVL — Houdini, Solflare PAL, GoDark, Hinkal, and more.',
   alternates: { canonical: `${SITE_URL}/lookout` },

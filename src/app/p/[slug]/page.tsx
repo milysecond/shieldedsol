@@ -1,42 +1,68 @@
 import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import Dashboard from '@/components/Dashboard';
-import { SITE_NAME, SITE_URL, PROTOCOL_DEFINITIONS } from '@/lib/constants';
-import { slugifyProtocol } from '@/lib/slug';
+import { ProtocolSeoContent } from '@/components/SeoContent';
+import { SITE_NAME, SITE_URL } from '@/lib/constants';
+import { getProfileBySlug } from '@/lib/protocol-profiles';
+import { fmtUsd, getSeoSnapshot } from '@/lib/seo-data';
+import { protocolFaq } from '@/lib/seo-faq';
+import {
+  JsonLd,
+  breadcrumbJsonLd,
+  datasetJsonLd,
+  faqJsonLd,
+} from '@/lib/structured-data';
+import { canonicalProtocolSlug } from '@/lib/slug';
+
+// Live numbers in the server-rendered copy
+export const dynamic = 'force-dynamic';
 
 type Props = { params: Promise<{ slug: string }> };
 
-function resolveName(slug: string): string | null {
-  const key = slug.trim().toLowerCase();
-  const hit = PROTOCOL_DEFINITIONS.find(
-    (p) =>
-      slugifyProtocol(p.name) === key || p.name.toLowerCase() === key
-  );
-  return hit?.name || null;
+function decode(slug: string): string {
+  try {
+    return decodeURIComponent(slug);
+  } catch {
+    return slug;
+  }
 }
 
-export async function generateStaticParams() {
-  return PROTOCOL_DEFINITIONS.map((p) => ({
-    slug: slugifyProtocol(p.name),
-  }));
+/** Resolve to a profile; redirect non-canonical spellings to the canonical slug. */
+function resolve(rawSlug: string) {
+  const raw = decode(rawSlug).trim();
+  const canonical = canonicalProtocolSlug(raw);
+  const profile = getProfileBySlug(canonical) || getProfileBySlug(raw);
+  if (!profile) notFound();
+  if (rawSlug !== profile.slug) permanentRedirect(`/p/${profile.slug}`);
+  return profile;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  if (slug.trim().toLowerCase() === 'nimbus') redirect('/p/umbra');
-  const name = resolveName(slug);
-  if (!name) {
-    return { title: 'Protocol not found' };
-  }
-  const title = `${name} — Solana privacy TVL`;
-  const description = `Live ${name} privacy pool TVL on ${SITE_NAME}. Track balances, composition, and history.`;
-  const url = `${SITE_URL}/p/${slugifyProtocol(name)}`;
+  const p = resolve(slug);
+  const snapshot = await getSeoSnapshot();
+  const row = snapshot?.rows.find((r) => r.name === p.name);
+  const tvlBit =
+    row?.tvlUsd != null && p.category !== 'ZK infrastructure'
+      ? ` ${p.name === 'Arcium' ? 'Staked ARX' : 'TVL'} ${fmtUsd(row.tvlUsd)}.`
+      : '';
+  const title =
+    p.status === 'sunset'
+      ? `${p.name} (Sunset) — Solana Privacy Protocol Residual TVL`
+      : p.category === 'ZK infrastructure'
+        ? `${p.name} — Solana ZK Privacy Infrastructure`
+        : `${p.name} TVL — Live Solana Privacy Pool Stats`;
+  const description = `${p.summary}${tvlBit} Live on-chain balances, assets and history on ${SITE_NAME}.`.slice(
+    0,
+    300
+  );
+  const url = `${SITE_URL}/p/${p.slug}`;
   return {
-    title,
+    title: { absolute: `${title} | ${SITE_NAME}` },
     description,
     alternates: { canonical: url },
     openGraph: {
-      title: `${name} | ${SITE_NAME}`,
+      title: `${title} | ${SITE_NAME}`,
       description,
       url,
       siteName: SITE_NAME,
@@ -46,18 +72,39 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     twitter: {
       card: 'summary_large_image',
       site: '@shieldedsol',
-      title: `${name} | ${SITE_NAME}`,
+      title: `${title} | ${SITE_NAME}`,
       description,
       images: [`${SITE_URL}/api/og?v=20261112a`],
     },
   };
 }
 
-export default async function ProtocolDeepLinkPage({ params }: Props) {
+export default async function ProtocolPage({ params }: Props) {
   const { slug } = await params;
-  if (slug.trim().toLowerCase() === 'nimbus') redirect('/p/umbra');
-  const name = resolveName(slug);
-  // Allow unknown slugs to still load dashboard (live list may include extras)
-  if (!name && !slug) notFound();
-  return <Dashboard initialProtocolSlug={slug} />;
+  const p = resolve(slug);
+  const snapshot = await getSeoSnapshot();
+  const url = `${SITE_URL}/p/${p.slug}`;
+  return (
+    <>
+      <JsonLd
+        data={[
+          breadcrumbJsonLd([
+            { name: 'Solana privacy protocols', url: SITE_URL },
+            { name: p.name, url },
+          ]),
+          datasetJsonLd({
+            name: `${p.name} TVL on Solana`,
+            description: `${p.summary} ${p.measured}`,
+            url,
+            snapshot,
+            keywords: [p.name, `${p.name} TVL`, 'Solana privacy', p.category],
+          }),
+          faqJsonLd(protocolFaq(p, snapshot)),
+        ]}
+      />
+      <Dashboard initialProtocolSlug={p.slug}>
+        <ProtocolSeoContent profile={p} snapshot={snapshot} />
+      </Dashboard>
+    </>
+  );
 }
