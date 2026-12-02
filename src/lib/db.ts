@@ -282,7 +282,10 @@ export async function getLatestTvlByProtocol() {
   );
 }
 
-/** Health probe for ops */
+/** Health probe for ops. Avoids COUNT(*) on the hot path (that was a multi-second scan). */
+let cachedRowCount: { at: number; rows: number } | null = null;
+const ROW_COUNT_TTL_MS = 10 * 60 * 1000;
+
 export async function tursoHealth(): Promise<{
   ok: boolean;
   rows?: number;
@@ -291,12 +294,19 @@ export async function tursoHealth(): Promise<{
 }> {
   try {
     if (!hasTurso()) return { ok: false, error: 'missing env' };
-    const rows = await execute(
-      `SELECT COUNT(*) AS c, MAX(timestamp) AS latest FROM tvl_snapshots`
-    );
-    const c = Number(rows[0]?.c || 0);
-    const latest = (rows[0]?.latest as string) || null;
-    return { ok: true, rows: c, latest };
+    const latest = await getLatestSnapshotTime();
+    if (!cachedRowCount || Date.now() - cachedRowCount.at > ROW_COUNT_TTL_MS) {
+      // Refresh in the background; don't block this health check on a table scan.
+      void execute(`SELECT COUNT(*) AS c FROM tvl_snapshots`)
+        .then((rows) => {
+          cachedRowCount = {
+            at: Date.now(),
+            rows: Number(rows[0]?.c || 0),
+          };
+        })
+        .catch((err) => console.error('turso row count failed:', err));
+    }
+    return { ok: true, rows: cachedRowCount?.rows, latest };
   } catch (e) {
     return {
       ok: false,
@@ -306,8 +316,37 @@ export async function tursoHealth(): Promise<{
 }
 
 /**
- * Latest TVL snapshot per protocol within a recent window (cheap, bounded scan).
- * Used for server-rendered SEO/AEO copy and llms.txt.
+ * Latest TVL snapshot per protocol within a recent window.
+ * Uses the existing (protocol_name, timestamp) index: one LIMIT 1 lookup
+ * per protocol, issued in a single pipeline round-trip.
+ */
+export async function getLatestTvlSnapshots(
+  sinceIso: string,
+  protocolNames: string[]
+) {
+  if (protocolNames.length === 0) return [];
+  const batches = await executePipeline(
+    protocolNames.map((name) => ({
+      sql: `SELECT protocol_name, tvl_usd, timestamp FROM tvl_snapshots
+            WHERE protocol_name = ? AND timestamp >= ?
+            ORDER BY timestamp DESC
+            LIMIT 1`,
+      args: [name, sinceIso],
+    }))
+  );
+  return batches.flat();
+}
+
+/** Health probe pieces: latest timestamp only (avoids COUNT(*) over the full table). */
+export async function getLatestSnapshotTime() {
+  const rows = await execute(
+    `SELECT MAX(timestamp) AS latest FROM tvl_snapshots`
+  );
+  return (rows[0]?.latest as string) || null;
+}
+
+/**
+ * @deprecated Prefer getLatestTvlSnapshots — this scans a 48h window.
  */
 export async function getRecentTvlSnapshots(sinceIso: string) {
   return execute(
