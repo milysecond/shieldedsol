@@ -54,7 +54,7 @@ export default function DevelopersPage() {
         <BrandMark href="/" size={28} variant="header" />
         <h1>Developers</h1>
         <p className="dev-lead">
-          Public API, TypeScript SDK, and MCP server for Solana privacy TVL.
+          Free public JSON API for Solana privacy protocol TVL — no API key, CORS open.
         </p>
       </header>
 
@@ -81,35 +81,29 @@ export default function DevelopersPage() {
       </section>
 
       <section className="dev-section">
-        <h2>TypeScript SDK</h2>
-        <pre className="dev-code">{`npm install @shieldedsol/sdk
-
-import { createClient } from '@shieldedsol/sdk';
-
-const client = createClient();
-const { totalTvlUsd, protocols } = await client.listProtocols();
-const mb = await client.getProtocol('magicblock');
-const hist = await client.tvlHistory('30d');`}</pre>
-      </section>
-
-      <section className="dev-section">
-        <h2>MCP server</h2>
-        <p>For Claude, Cursor, Hermes, and other MCP clients:</p>
-        <pre className="dev-code">{`npx -y @shieldedsol/mcp`}</pre>
-        <pre className="dev-code">{`{
-  "mcpServers": {
-    "shieldedsol": {
-      "command": "npx",
-      "args": ["-y", "@shieldedsol/mcp"]
-    }
-  }
-}`}</pre>
-        <p>Tools: list_protocols · get_protocol · tvl_history · protocol_history · health</p>
+        <h2>For agents and LLMs</h2>
+        <p>
+          Machine-readable context lives at{' '}
+          <a href="/llms.txt">
+            <code>/llms.txt</code>
+          </a>{' '}
+          and{' '}
+          <a href="/llms-full.txt">
+            <code>/llms-full.txt</code>
+          </a>
+          , following the llms.txt convention. Use the REST API above, or the{' '}
+          <a href="/api/v1/openapi.json">OpenAPI 3.1 spec</a>, rather than an
+          npm package — a TypeScript client and MCP server exist in the{' '}
+          <a href="https://github.com/milysecond/shieldedsol">GitHub repo</a>
+          {' '}(<code>packages/sdk</code>, <code>packages/mcp</code>) but are
+          not published to npm.
+        </p>
       </section>
 
       <footer className="dev-footer">
         <BrandMark href="/" size={20} variant="footer" />
         <a href="/brand">Brand</a>
+        <a href="/llms.txt">llms.txt</a>
         <a href="/api/v1/openapi.json">OpenAPI</a>
         <a href="https://github.com/milysecond/shieldedsol">GitHub</a>
         <a href="/lookout">Lookout</a>

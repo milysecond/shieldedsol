@@ -3,6 +3,7 @@ import { readFile } from 'fs/promises';
 import { join } from 'path';
 import { SITE_URL } from '@/lib/constants';
 import { fetchProtocolsData } from '@/lib/protocols';
+import { cachedResponse } from '@/lib/edge-cache';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -55,17 +56,26 @@ function nativeSolBalance(p: Proto): number {
     .reduce((s, x) => s + (Number(x.balance) || 0), 0);
 }
 
+const fontCache: { regular?: ArrayBuffer; bold?: ArrayBuffer } = {};
+
 async function loadFont(weight: 400 | 700) {
+  const hit = weight === 700 ? fontCache.bold : fontCache.regular;
+  if (hit) return hit;
   const url =
     weight === 700
       ? 'https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.0.8/files/jetbrains-mono-latin-700-normal.woff'
       : 'https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.0.8/files/jetbrains-mono-latin-400-normal.woff';
   const res = await fetch(url);
   if (!res.ok) throw new Error(`font ${weight} failed`);
-  return res.arrayBuffer();
+  const buf = await res.arrayBuffer();
+  if (weight === 700) fontCache.bold = buf;
+  else fontCache.regular = buf;
+  return buf;
 }
 
-export async function GET() {
+const OG_TTL_MS = 120_000;
+
+async function buildOgImage(): Promise<Response> {
   let totalTvl = 0;
   let solPrice = 0;
   let protocols: Proto[] = [];
@@ -580,4 +590,9 @@ export async function GET() {
       },
     }
   );
+}
+
+
+export async function GET() {
+  return cachedResponse('og-png-v20261112a', OG_TTL_MS, buildOgImage);
 }

@@ -1,11 +1,12 @@
 /**
  * Server-only snapshot of current TVL for crawlable copy (/, /p/[slug],
  * /llms.txt, JSON-LD). Reads the latest Turso snapshots written by the live
- * /api/protocols path and the daily cron. Never blocks a page for long: on
- * timeout or error it returns null and pages render without numbers.
+ * /api/protocols path and the daily cron. Cached ~90s so SSR TTFB stays low
+ * while "last updated" remains within a couple of minutes of live data.
  */
 import { cache } from 'react';
-import { getRecentTvlSnapshots, hasTurso } from '@/lib/db';
+import { getLatestTvlSnapshots, hasTurso } from '@/lib/db';
+import { cachedJson } from '@/lib/edge-cache';
 import { PROTOCOL_PROFILES } from '@/lib/protocol-profiles';
 
 export interface SeoProtocolRow {
@@ -24,13 +25,16 @@ export interface SeoSnapshot {
 }
 
 const WINDOW_MS = 48 * 60 * 60 * 1000;
+/** Short enough that "last updated" stays within a few minutes of live. */
+export const SEO_SNAPSHOT_TTL_MS = 90_000;
 
-async function loadSeoSnapshot(timeoutMs = 2500): Promise<SeoSnapshot | null> {
+async function loadSeoSnapshot(timeoutMs = 2000): Promise<SeoSnapshot | null> {
   if (!hasTurso()) return null;
   try {
     const since = new Date(Date.now() - WINDOW_MS).toISOString();
+    const names = PROTOCOL_PROFILES.map((p) => p.name);
     const rows = await Promise.race([
-      getRecentTvlSnapshots(since),
+      getLatestTvlSnapshots(since, names),
       new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error('seo snapshot timeout')), timeoutMs)
       ),
@@ -67,8 +71,14 @@ async function loadSeoSnapshot(timeoutMs = 2500): Promise<SeoSnapshot | null> {
   }
 }
 
-/** Request-deduped (metadata + page share one Turso read) */
-export const getSeoSnapshot = cache(() => loadSeoSnapshot());
+async function loadSeoSnapshotCached(): Promise<SeoSnapshot | null> {
+  return cachedJson('seo-snapshot-v1', SEO_SNAPSHOT_TTL_MS, () =>
+    loadSeoSnapshot()
+  );
+}
+
+/** Request-deduped (metadata + page share one read) + 90s edge cache */
+export const getSeoSnapshot = cache(() => loadSeoSnapshotCached());
 
 export function fmtUsd(n: number): string {
   if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;

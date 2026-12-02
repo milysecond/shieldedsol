@@ -25,38 +25,13 @@ balance deltas. Currently populated for Helius Privacy Rings
 (`/api/v1/protocols/helius-rings`); see `src/lib/helius-rings.ts` for method.
 Private (encrypted) balances are never read.
 
-## TypeScript SDK
+## Agents and LLMs
 
-```bash
-npm install @shieldedsol/sdk
-```
-
-```ts
-import { createClient } from '@shieldedsol/sdk';
-const client = createClient();
-const { totalTvlUsd, protocols } = await client.listProtocols();
-```
-
-Package: `packages/sdk`
-
-## MCP server
-
-```bash
-npx -y @shieldedsol/mcp
-```
-
-```json
-{
-  "mcpServers": {
-    "shieldedsol": {
-      "command": "npx",
-      "args": ["-y", "@shieldedsol/mcp"]
-    }
-  }
-}
-```
-
-Package: `packages/mcp` · tools: `list_protocols`, `get_protocol`, `tvl_history`, `protocol_history`, `health`
+Machine-readable context: [llms.txt](https://www.shieldedsol.com/llms.txt) and
+[llms-full.txt](https://www.shieldedsol.com/llms-full.txt). Use the public REST
+API (and `/api/v1/openapi.json`) — a TypeScript client and MCP server live in
+this repo under `packages/sdk` and `packages/mcp` but are **not published to
+npm**.
 
 ## Develop
 

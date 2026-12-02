@@ -1,11 +1,13 @@
 # @shieldedsol/sdk
 
+> Not published to npm yet. Use this package from the repo, or call the public REST API at https://www.shieldedsol.com/api/v1/protocols.
+
 TypeScript client for the [Shielded Sol](https://www.shieldedsol.com) public API.
 
 ## Install
 
 ```bash
-npm install @shieldedsol/sdk
+npm install ./packages/sdk   # from the repo root; not on the npm registry
 ```
 
 ## Usage

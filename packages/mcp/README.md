@@ -1,14 +1,14 @@
 # @shieldedsol/mcp
 
+> Not published to npm yet. Use this package from the repo, or call the public REST API at https://www.shieldedsol.com/api/v1/protocols.
+
 MCP server exposing [Shielded Sol](https://www.shieldedsol.com) privacy TVL tools to agents (Claude, Cursor, Hermes, etc.).
 
 ## Install / run
 
 ```bash
-npx -y @shieldedsol/mcp
-# or
-npm install -g @shieldedsol/mcp
-shieldedsol-mcp
+# From the repo root (not on the npm registry):
+npx tsx packages/mcp/src/index.ts
 ```
 
 ## Tools
@@ -28,7 +28,7 @@ shieldedsol-mcp
   "mcpServers": {
     "shieldedsol": {
       "command": "npx",
-      "args": ["-y", "@shieldedsol/mcp"]
+      "args": ["tsx", "packages/mcp/src/index.ts"]
     }
   }
 }
@@ -46,5 +46,5 @@ SHIELDEDSOL_API_URL=https://www.shieldedsol.com
 mcp_servers:
   shieldedsol:
     command: "npx"
-    args: ["-y", "@shieldedsol/mcp"]
+    args: ["tsx", "packages/mcp/src/index.ts"]
 ```
