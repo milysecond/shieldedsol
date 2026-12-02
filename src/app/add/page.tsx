@@ -6,6 +6,15 @@ export const metadata: Metadata = {
   title: 'Add a Solana Privacy Protocol',
   description: `Suggest a Solana privacy protocol to list on ${SITE_NAME}.`,
   alternates: { canonical: `${SITE_URL}/add` },
+  openGraph: {
+    title: 'Add a Solana Privacy Protocol',
+    description: `Suggest a Solana privacy protocol to list on ${SITE_NAME}.`,
+    url: `${SITE_URL}/add`,
+  },
+  twitter: {
+    title: 'Add a Solana Privacy Protocol',
+    description: `Suggest a Solana privacy protocol to list on ${SITE_NAME}.`,
+  },
 };
 
 export default function AddProtocolPage() {

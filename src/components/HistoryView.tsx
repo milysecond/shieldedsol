@@ -30,6 +30,21 @@ function fmtUsd(n: number | null | undefined): string {
   return '$' + fmt(n);
 }
 
+function fmtUpdated(iso: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const date = d.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${date}, ${hh}:${mm} UTC`;
+}
+
 export default function HistoryView() {
   const [mainPeriod, setMainPeriod] = useState<'24h' | '7d' | '30d' | '90d'>('7d');
   const [mainHistory, setMainHistory] = useState<HistoryPoint[]>([]);
@@ -235,7 +250,13 @@ export default function HistoryView() {
       <div className="history-footer">
         <BrandMark href="/" size={20} variant="footer" />
         <span>
-          Last updated: {new Date().toLocaleTimeString()} &middot;{' '}
+          Last updated:{' '}
+          {fmtUpdated(
+            mainHistory.length
+              ? mainHistory[mainHistory.length - 1].timestamp
+              : null
+          )}{' '}
+          &middot;{' '}
           <a href="https://x.com/shieldedsol" target="_blank" rel="noopener noreferrer">@shieldedsol</a>
           {' · '}
           <a href="/brand">brand</a>

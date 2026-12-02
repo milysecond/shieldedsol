@@ -14,6 +14,10 @@ import {
   type SeoSnapshot,
 } from '@/lib/seo-data';
 import { homeFaq, protocolFaq, rankedRows, SITE_DEFINITION } from '@/lib/seo-faq';
+import {
+  homepageTweetIntent,
+  protocolTweetIntent,
+} from '@/lib/share';
 
 function Faq({ items }: { items: { q: string; a: string }[] }) {
   return (
@@ -112,6 +116,21 @@ export function HomeSeoContent({ snapshot }: { snapshot: SeoSnapshot | null }) {
             <time dateTime={snapshot.asOf}>{fmtDateTime(snapshot.asOf)}</time>.
           </p>
         ) : null}
+        <p>
+          <a
+            className="seo-share-x"
+            href={homepageTweetIntent(
+              snapshot ? snapshot.totalTvlUsd : null,
+              ranked
+                .filter((r) => r.tvlUsd != null)
+                .map((r) => ({ name: r.name, tvl: r.tvlUsd as number }))
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Share Solana privacy TVL on X
+          </a>
+        </p>
       </div>
 
       <div className="seo-block">
@@ -158,6 +177,24 @@ export function ProtocolSeoContent({
           {p.name} TVL{p.status === 'sunset' ? ' (sunset)' : ''}
         </h2>
         <p>{p.summary}</p>
+        <p>
+          <a
+            className="seo-share-x"
+            href={protocolTweetIntent({
+              name: p.name,
+              tvlLabel:
+                p.category === 'ZK infrastructure'
+                  ? '—'
+                  : row?.tvlUsd != null
+                    ? fmtUsd(row.tvlUsd)
+                    : 'see live page',
+            })}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Share {p.name} on X
+          </a>
+        </p>
         {row?.tvlUsd != null && row.asOf && p.category !== 'ZK infrastructure' ? (
           <p>
             <strong>

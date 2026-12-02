@@ -73,7 +73,8 @@ export const getSeoSnapshot = cache(() => loadSeoSnapshot());
 export function fmtUsd(n: number): string {
   if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
   if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
-  return `$${Math.round(n).toLocaleString('en-US')}`;
+  if (n >= 10) return `$${Math.round(n).toLocaleString('en-US')}`;
+  return `$${n.toFixed(2)}`;
 }
 
 /** e.g. "30 Nov 2026" (UTC date of the snapshot) */

@@ -217,20 +217,25 @@ export const PROTOCOL_DEFINITIONS = [
 // Shared Solana RPC (Helius)
 export const SOLANA_RPC = 'https://viviyan-bkj12u-fast-mainnet.helius-rpc.com';
 
-/** X handles for share/tweet tags (no @ prefix) — verified 2026-08 */
+/**
+ * Official X handles for share/tweet tags (no @ prefix).
+ * Re-verified 2026-12-03 from each project's own website, docs, GitHub org,
+ * or official X profile. Omit a protocol rather than guess (Turbine's live
+ * site lists no handle, and third-party sources disagree).
+ */
 export const PROTOCOL_X_HANDLES: Record<string, string> = {
-  'Privacy Cash': 'theprivacycash',
-  Umbra: 'UmbraPrivacy',
-  Cloak: 'cloak_ag',
-  Arcium: 'Arcium',
-  MagicBlock: 'magicblock',
-  'Helius Rings': 'Helius',
-  'Light Protocol': 'Helius',
-  'Vanish Trade': 'vanishTrade',
-  Mixoor: 'Mixoordotfun',
-  Turbine: 'turbinecash',
-  Voidify: 'VoidifyPrivacy',
-  Elusiv: 'elusivprivacy',
+  'Privacy Cash': 'theprivacycash', // privacycash.org
+  Umbra: 'UmbraPrivacy', // umbraprivacy.com
+  Cloak: 'cloak_ag', // cloak.ag
+  Arcium: 'Arcium', // arcium.com / stake.arcium.com
+  MagicBlock: 'magicblock', // magicblock.xyz
+  'Helius Rings': 'Helius', // helius.dev
+  'Light Protocol': 'LightProtocol', // github.com/Lightprotocol org social
+  'Vanish Trade': 'vanishTrade', // docs.vanish.trade
+  Mixoor: 'Mixoordotfun', // mixoor.fun
+  // Turbine: omitted — turbine.cash currently lists no X account
+  Voidify: 'VoidifyPrivacy', // official URL is x.com/VoidifyPrivacy
+  Elusiv: 'elusivprivacy', // official URL is x.com/elusivprivacy
 };
 
 export function solAddressUrl(address: string): string {

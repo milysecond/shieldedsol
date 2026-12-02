@@ -6,7 +6,13 @@ import LoadOrb from './LoadOrb';
 import MadeByMilysec from './MadeByMilysec';
 import BeamShell from './BeamShell';
 import BrandMark from './BrandMark';
-import { PROTOCOL_X_HANDLES, SITE_URL, programWatchUrl, solAddressUrl } from '@/lib/constants';
+import { SITE_URL, programWatchUrl, solAddressUrl } from '@/lib/constants';
+import {
+  fmtShareUsd,
+  homepageShareText,
+  protocolShareText,
+  tweetIntentUrl,
+} from '@/lib/share';
 import { prepareTvlSeries, seriesChange } from '@/lib/tvl-chart';
 import TvlHistoryChart from './TvlHistoryChart';
 import {
@@ -66,12 +72,6 @@ type DashboardProps = {
   children?: React.ReactNode;
 };
 
-function fmtShareUsd(n: number): string {
-  if (!n || n <= 0) return '$--';
-  if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
-  if (n >= 1e3) return `$${Math.round(n / 1e3)}K`;
-  return `$${Math.round(n)}`;
-}
 
 interface HistoryPoint {
   timestamp: string;
@@ -475,50 +475,15 @@ export default function Dashboard({
 
     const getShareText = useCallback(
       (kind: 'x' | 'telegram' | 'copy' = 'copy') => {
-        const tvl = data ? fmtShareUsd(data.totalTvl) : '--';
         const live = (data?.protocols || [])
           .filter(
             (p) => p.kind !== 'infra' && p.status === 'live' && p.tvl > 0
           )
-          .sort((a, b) => b.tvl - a.tvl);
-
-        const topBlock = live
-          .slice(0, 3)
-          .map((p) => `${p.name}  ${fmtShareUsd(p.tvl)}`)
-          .join('\n');
-
-        const leadHandle = live[0]
-          ? PROTOCOL_X_HANDLES[live[0].name]
-          : null;
-        const tags =
-          kind === 'x'
-            ? ['@shieldedsol', leadHandle ? `@${leadHandle}` : null]
-                .filter(Boolean)
-                .join(' ')
-            : Array.from(
-                new Set(
-                  [
-                    ...live
-                      .slice(0, 3)
-                      .map((p) => PROTOCOL_X_HANDLES[p.name])
-                      .filter(Boolean)
-                      .map((h) => `@${h}`),
-                    '@shieldedsol',
-                  ].filter(Boolean) as string[]
-                )
-              ).join(' ');
-
-        const lines = [
-          `Solana privacy pool TVL: ${tvl}`,
-          topBlock || null,
-          tags || null,
-        ].filter(Boolean);
-
-        if (kind === 'x') {
-          return lines.join('\n\n');
-        }
-
-        return [...lines, SITE_URL].join('\n\n');
+          .sort((a, b) => b.tvl - a.tvl)
+          .map((p) => ({ name: p.name, tvl: p.tvl }));
+        const text = homepageShareText(data ? data.totalTvl : null, live);
+        if (kind === 'x') return text;
+        return `${text}\n\n${SITE_URL}`;
       },
       [data]
     );
@@ -527,18 +492,14 @@ export default function Dashboard({
       (protocol: Protocol, kind: 'x' | 'telegram' | 'copy' = 'copy') => {
         const tvl =
           protocol.kind === 'infra' ? '—' : fmtShareUsd(protocol.tvl || 0);
-        const handle = PROTOCOL_X_HANDLES[protocol.name];
-        const tags = ['@shieldedsol', handle ? `@${handle}` : null]
-          .filter(Boolean)
-          .join(' ');
+        const text = protocolShareText({
+          name: protocol.name,
+          tvlLabel: tvl,
+          stats: protocol.stats,
+        });
+        if (kind === 'x') return text;
         const link = protocolDeepLink(protocol.name, SITE_URL);
-        const lines = [
-          `${protocol.name} on Shielded Sol: ${tvl}`,
-          protocol.stats || null,
-          tags || null,
-        ].filter(Boolean);
-        if (kind === 'x') return lines.join('\n\n');
-        return [...lines, link].join('\n\n');
+        return `${text}\n\n${link}`;
       },
       []
     );
@@ -550,9 +511,7 @@ export default function Dashboard({
         const text = getShareText(kind);
         if (kind === 'x') {
           window.open(
-            `https://twitter.com/intent/tweet?text=${encodeURIComponent(
-              text
-            )}&url=${encodeURIComponent(shareUrl)}`,
+            tweetIntentUrl(text, shareUrl),
             '_blank',
             'width=550,height=420'
           );
@@ -595,9 +554,7 @@ export default function Dashboard({
         const text = getProtocolShareText(protocol, kind);
         if (kind === 'x') {
           window.open(
-            `https://twitter.com/intent/tweet?text=${encodeURIComponent(
-              text
-            )}&url=${encodeURIComponent(link)}`,
+            tweetIntentUrl(text, link),
             '_blank',
             'width=550,height=420'
           );

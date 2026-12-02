@@ -1,18 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PROTOCOL_X_HANDLES, SITE_URL } from '@/lib/constants';
+import { SITE_URL } from '@/lib/constants';
+import { buildHomepageShare } from '@/lib/share';
 import { signOAuth1, type OAuth1Credentials } from '@/lib/x-oauth';
 
 const OG_IMAGE_URL = `${SITE_URL}/api/og?v=20261112a`;
 const X_API_BASE = 'https://api.x.com';
 const DEFAULT_EXPECTED_USERNAME = 'ShieldedSol';
 const MAX_TWEET_IMAGE_BYTES = 5 * 1024 * 1024;
-
-function fmtShareUsd(n: number): string {
-  if (!n || n <= 0) return '$--';
-  if (n >= 1e6) return '$' + (n / 1e6).toFixed(2) + 'M';
-  if (n >= 1e3) return '$' + Math.round(n / 1e3) + 'K';
-  return '$' + Math.round(n);
-}
 
 async function fetchTVL() {
   let tvlFormatted = '$--';
@@ -27,8 +21,6 @@ async function fetchTVL() {
     });
     const data = await apiRes.json();
     const totalTvl = Number(data?.totalTvl) || 0;
-    tvlFormatted = fmtShareUsd(totalTvl);
-
     const live = (data?.protocols || [])
       .filter(
         (p: { kind?: string; status?: string; tvl?: number; name?: string }) =>
@@ -37,20 +29,15 @@ async function fetchTVL() {
       .sort(
         (a: { tvl?: number }, b: { tvl?: number }) =>
           (b.tvl || 0) - (a.tvl || 0)
-      );
-
-    topBlock = live
-      .slice(0, 3)
-      .map(
-        (p: { name?: string; tvl?: number }) =>
-          `${p.name}  ${fmtShareUsd(p.tvl || 0)}`
       )
-      .join('\n');
-
-    const lead = live[0]?.name ? PROTOCOL_X_HANDLES[live[0].name] : null;
-    tags = ['@shieldedsol', lead ? `@${lead}` : null]
-      .filter(Boolean)
-      .join(' ');
+      .map((p: { name?: string; tvl?: number }) => ({
+        name: String(p.name || ''),
+        tvl: Number(p.tvl) || 0,
+      }));
+    const share = buildHomepageShare(totalTvl, live);
+    tvlFormatted = share.tvlFormatted;
+    topBlock = share.topBlock;
+    tags = share.tags;
   } catch (e) {
     console.error('Failed to fetch from protocols API:', e);
   }
