@@ -7,6 +7,15 @@ export const metadata: Metadata = {
   title: 'Brand Kit — Logo & Colors',
   description: `${SITE_NAME} brand kit — logo, colors, usage. Bare shield mark only.`,
   alternates: { canonical: `${SITE_URL}/brand` },
+  openGraph: {
+    title: 'Brand Kit — Logo & Colors',
+    description: `${SITE_NAME} brand kit — logo, colors, usage. Bare shield mark only.`,
+    url: `${SITE_URL}/brand`,
+  },
+  twitter: {
+    title: 'Brand Kit — Logo & Colors',
+    description: `${SITE_NAME} brand kit — logo, colors, usage. Bare shield mark only.`,
+  },
 };
 
 const COLORS = [

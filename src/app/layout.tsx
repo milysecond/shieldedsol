@@ -15,10 +15,6 @@ export const metadata: Metadata = {
   description:
     'Track Solana privacy protocol TVL in real-time. Monitor Privacy Cash, Umbra, Cloak, Helius Rings, and other privacy pools with live balances, historical charts, and TVL alerts.',
   openGraph: {
-    title: `${SITE_NAME} - Real-Time Solana Privacy Pool Tracker`,
-    description:
-      'Track Solana privacy protocol TVL in real-time. Monitor Privacy Cash, Umbra, Cloak, Helius Rings, and other privacy pools with live balances, historical charts, and TVL alerts.',
-    url: SITE_URL,
     siteName: SITE_NAME,
     type: 'website',
     images: [
@@ -35,9 +31,6 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     site: '@shieldedsol',
     creator: '@shieldedsol',
-    title: `${SITE_NAME} - Real-Time Solana Privacy Pool Tracker`,
-    description:
-      'Track Solana privacy protocol TVL in real-time. Monitor Privacy Cash, Umbra, Cloak, Helius Rings, and other privacy pools with live balances, historical charts, and TVL alerts.',
     images: [
       {
         url: OG_IMAGE,

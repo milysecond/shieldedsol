@@ -8,6 +8,17 @@ export const metadata: Metadata = {
   description:
     'Free public JSON API for Solana privacy protocol TVL: live on-chain balances for Privacy Cash, Helius Rings, Umbra, Cloak and more, plus TVL history and an OpenAPI 3.1 spec. No API key, CORS open.',
   alternates: { canonical: `${SITE_URL}/developers` },
+  openGraph: {
+    title: 'Solana Privacy TVL API — Free JSON API & OpenAPI',
+    description:
+      'Free public JSON API for Solana privacy protocol TVL: live on-chain balances for Privacy Cash, Helius Rings, Umbra, Cloak and more, plus TVL history and an OpenAPI 3.1 spec. No API key, CORS open.',
+    url: `${SITE_URL}/developers`,
+  },
+  twitter: {
+    title: 'Solana Privacy TVL API — Free JSON API & OpenAPI',
+    description:
+      'Free public JSON API for Solana privacy protocol TVL: live on-chain balances for Privacy Cash, Helius Rings, Umbra, Cloak and more, plus TVL history and an OpenAPI 3.1 spec. No API key, CORS open.',
+  },
 };
 
 const endpoints = [
