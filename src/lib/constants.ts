@@ -171,7 +171,7 @@ export const PROTOCOL_DEFINITIONS = [
     url: HELIUS_RINGS_URL,
     linkText: 'helius.dev/privacy',
     // Dynamic: SOL interface + every SPL interface vault (see helius-rings.ts)
-    pools: ['SOL', 'ORE', 'USDC', 'OTHER'],
+    pools: ['SOL', 'USDC', 'USDT', 'ORE', 'OTHER'],
   },
   {
     name: 'Light Protocol',
@@ -229,7 +229,7 @@ export const PROTOCOL_X_HANDLES: Record<string, string> = {
   Cloak: 'cloak_ag', // cloak.ag
   Arcium: 'Arcium', // arcium.com / stake.arcium.com
   MagicBlock: 'magicblock', // magicblock.xyz
-  'Helius Rings': 'Helius', // helius.dev
+  'Helius Rings': 'HeliusPrivacy', // helius.dev/blog/solana-privacy-rings
   'Light Protocol': 'LightProtocol', // github.com/Lightprotocol org social
   'Vanish Trade': 'vanishTrade', // docs.vanish.trade
   Mixoor: 'Mixoordotfun', // mixoor.fun

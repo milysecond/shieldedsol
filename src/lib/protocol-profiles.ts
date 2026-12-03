@@ -85,7 +85,7 @@ const COPY: Record<
     summary:
       'Helius Solana Privacy Rings is a confidential shielded pool from Helius. The permissionless Ring has been live on Solana mainnet since 9 November 2026; balances inside the Ring are encrypted.',
     measured:
-      'Shielded Sol never decrypts private state. It reads the public custody of the Ring (the SOL interface PDA plus every canonical SPL interface vault) and indexes public deposit and withdrawal flows from vault balance changes.',
+      'Shielded Sol never decrypts private state. It reads the public custody of the Ring (the SOL interface PDA plus every canonical SPL interface vault), values USDC and USDT at $1 and SOL at the shared site price, and indexes public deposit and withdrawal flows from vault balance changes.',
   },
   'Light Protocol': {
     category: 'ZK infrastructure',

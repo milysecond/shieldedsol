@@ -15,6 +15,8 @@ import { fetchHeliusRings } from './helius-rings';
 export const RPC_URLS = [
   process.env.NEXT_PUBLIC_SOLANA_RPC_URL,
   SOLANA_RPC,
+  'https://cassandra-bq5oqs-fast-mainnet.helius-rpc.com',
+  'https://velvet-hw7q70-fast-mainnet.helius-rpc.com',
   'https://solana-rpc.publicnode.com',
   'https://solana-mainnet.publicnode.com',
   'https://api.mainnet-beta.solana.com',
@@ -413,6 +415,29 @@ async function fetchRings(): Promise<{
   }
 }
 
+/**
+ * Align Helius Rings SOL to the shared Jupiter solPrice used by every other
+ * protocol, and pin USDC / USDT at $1. Preserves dust in `tvl` that is not
+ * listed in the visible pool rows.
+ */
+function applySharedPricesToRings(
+  pools: Pool[],
+  tvl: number,
+  solPrice: number
+): { pools: Pool[]; tvl: number } {
+  let delta = 0;
+  const next = pools.map((p) => {
+    const asset = p.asset.toUpperCase();
+    let usd = p.usd;
+    if (asset === 'SOL' || asset === 'WSOL') usd = p.balance * solPrice;
+    else if (asset === 'USDC' || asset === 'USDT') usd = p.balance;
+    else return p;
+    delta += usd - p.usd;
+    return { ...p, usd };
+  });
+  return { pools: next, tvl: tvl + delta };
+}
+
 async function fetchJson(url: string, ms: number) {
   const res = await fetch(url, {
     signal: AbortSignal.timeout(ms),
@@ -706,8 +731,13 @@ async function buildProtocolsData(): Promise<ProtocolsResponse> {
   let ringsStale = false;
   let ringsError: string | undefined;
   if (ringsResult.status === 'fulfilled') {
-    ringsPools = ringsResult.value.pools;
-    ringsTvl = ringsResult.value.tvl;
+    const priced = applySharedPricesToRings(
+      ringsResult.value.pools,
+      ringsResult.value.tvl,
+      solPrice
+    );
+    ringsPools = priced.pools;
+    ringsTvl = priced.tvl;
     ringsStats = ringsResult.value.stats;
     ringsFlows = ringsResult.value.flows;
     ringsStale = !!ringsResult.value.stale;

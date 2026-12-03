@@ -18,9 +18,14 @@
  *    authority and keep only those whose address re-derives to the canonical
  *    SPL-interface PDA for their mint (anything else is ignored).
  *
- * TVL = SOL-interface lamports + every SPL-interface balance, priced with
- *       coins.llama.fi (same source + confidence filter as Umbra); unpriced
- *       mints are excluded from USD and counted.
+ * TVL = SOL-interface lamports + every SPL-interface balance. USDC and USDT
+ *       are valued at $1; SOL and other mints are priced with coins.llama.fi
+ *       (same confidence filter as Umbra) and SOL is later aligned to the
+ *       shared site price in protocols.ts. Unpriced mints are excluded from
+ *       USD and counted. The request path only prices current vault mints —
+ *       not the full historical flow-mint set — so TVL stays fast and
+ *       reliable. If the full token-account enumeration fails, we still
+ *       return the SOL interface plus the canonical USDC and USDT vaults.
  *
  * Flows = for every successful transaction of the shielded-pool program
  *       (getSignaturesForAddress(ring1…)), the balance delta of the SOL
@@ -32,7 +37,8 @@
  *
  * The flow index is incremental: a cursor + raw per-mint totals are persisted
  * in Turso (table helius_rings_flow_index) — or in isolate memory when Turso is
- * not configured — and advanced in small budgets by the API and the cron.
+ * not configured — and advanced by the daily cron. The request path loads the
+ * stored index but does not sync it, so a cold isolate cannot time out TVL.
  * Volumes/tx counts are only reported once the backfill back to the program's
  * first transaction has completed; until then they are null with
  * status "indexing" (never a partial number presented as all-time).
@@ -42,10 +48,10 @@ import {
   HELIUS_RINGS_CPI_AUTHORITY,
   HELIUS_RINGS_PROGRAM,
   HELIUS_RINGS_SOL_INTERFACE,
+  MINTS,
 } from './constants';
 import { getRingsFlowState, hasTurso, saveRingsFlowState } from './db';
 import type { Pool, ProtocolFlows } from './protocols';
-import { getLlamaPrices } from './umbra';
 
 export const HELIUS_RINGS_MAINNET_SINCE = '2026-11-09';
 
@@ -145,27 +151,79 @@ interface VaultHolding {
   address: string;
 }
 
-/** Read SOL interface + every canonical SPL interface balance. */
-async function readVaults(rpcUrls: string[]): Promise<VaultHolding[]> {
-  const [bal, legacy, t22] = await rpcBatchStrict(rpcUrls, [
-    { method: 'getBalance', params: [HELIUS_RINGS_SOL_INTERFACE] },
-    {
-      method: 'getTokenAccountsByOwner',
-      params: [
-        HELIUS_RINGS_CPI_AUTHORITY,
-        { programId: TOKEN_PROGRAM },
-        { encoding: 'jsonParsed' },
-      ],
-    },
-    {
-      method: 'getTokenAccountsByOwner',
-      params: [
-        HELIUS_RINGS_CPI_AUTHORITY,
-        { programId: TOKEN_2022_PROGRAM },
-        { encoding: 'jsonParsed' },
-      ],
-    },
-  ]);
+const STABLE_USD: Record<string, { price: number; symbol: string }> = {
+  [MINTS.USDC]: { price: 1, symbol: 'USDC' },
+  [MINTS.USDT]: { price: 1, symbol: 'USDT' },
+};
+
+/** Always-on $1 stables + llama prices for current vault mints only. */
+async function priceVaultMints(
+  mints: string[]
+): Promise<Record<string, { price: number; symbol: string }>> {
+  const out: Record<string, { price: number; symbol: string }> = {
+    ...STABLE_USD,
+  };
+  const unique = [...new Set(mints)].filter((m) => !out[m]);
+  // Price SOL first so a partial failure still values the native vault.
+  unique.sort((a, b) => Number(b === SOL_MINT) - Number(a === SOL_MINT));
+  const batches: string[][] = [];
+  for (let i = 0; i < unique.length; i += 50) {
+    batches.push(unique.slice(i, i + 50));
+  }
+  const results = await Promise.allSettled(
+    batches.map(async (chunk) => {
+      const ids = chunk.map((m) => `solana:${m}`).join(',');
+      const res = await fetch(`https://coins.llama.fi/prices/current/${ids}`, {
+        signal: AbortSignal.timeout(2500),
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) throw new Error(`llama coins HTTP ${res.status}`);
+      const json = (await res.json()) as {
+        coins?: Record<
+          string,
+          { price?: number; symbol?: string; confidence?: number }
+        >;
+      };
+      const part: Record<string, { price: number; symbol: string }> = {};
+      for (const [key, c] of Object.entries(json.coins || {})) {
+        const mint = key.replace(/^solana:/, '');
+        if (typeof c.price !== 'number' || !(c.price > 0)) continue;
+        if (typeof c.confidence === 'number' && c.confidence < 0.5) continue;
+        part[mint] = { price: c.price, symbol: c.symbol || mint.slice(0, 4) };
+      }
+      return part;
+    })
+  );
+  for (const r of results) {
+    if (r.status === 'fulfilled') Object.assign(out, r.value);
+    else console.error('Helius Rings price batch failed:', r.reason);
+  }
+  // Stables stay at $1 even if llama returns 0.999...
+  Object.assign(out, STABLE_USD);
+  if (out[SOL_MINT]) out[SOL_MINT].symbol = 'SOL';
+  return out;
+}
+
+function parseTokenBalance(result: any): number {
+  const amt = parseFloat(
+    result?.value?.uiAmountString || String(result?.value?.uiAmount ?? '')
+  );
+  return Number.isFinite(amt) ? amt : 0;
+}
+
+/** SOL interface + canonical USDC / USDT vaults (derived PDAs). */
+async function readCoreVaults(rpcUrls: string[]): Promise<VaultHolding[]> {
+  const usdcVault = splInterfaceAddress(MINTS.USDC);
+  const usdtVault = splInterfaceAddress(MINTS.USDT);
+  const [bal, usdc, usdt] = await rpcBatchStrict(
+    rpcUrls,
+    [
+      { method: 'getBalance', params: [HELIUS_RINGS_SOL_INTERFACE] },
+      { method: 'getTokenAccountBalance', params: [usdcVault] },
+      { method: 'getTokenAccountBalance', params: [usdtVault] },
+    ],
+    6000
+  );
   const lamports = Number(bal?.value);
   if (!Number.isFinite(lamports)) throw new Error('SOL interface read failed');
   const out: VaultHolding[] = [
@@ -175,17 +233,80 @@ async function readVaults(rpcUrls: string[]): Promise<VaultHolding[]> {
       address: HELIUS_RINGS_SOL_INTERFACE,
     },
   ];
-  for (const r of [legacy, t22]) {
-    for (const acc of (r?.value || []) as any[]) {
-      const info = acc?.account?.data?.parsed?.info;
-      const mint: string | undefined = info?.mint;
-      const amount = parseFloat(info?.tokenAmount?.uiAmountString || '0');
-      if (!mint || !acc?.pubkey) continue;
-      if (splInterfaceAddress(mint) !== acc.pubkey) continue; // not a Ring vault
-      if (amount > 0) out.push({ mint, amount, address: acc.pubkey });
-    }
+  const usdcAmt = parseTokenBalance(usdc);
+  const usdtAmt = parseTokenBalance(usdt);
+  if (usdcAmt > 0) {
+    out.push({ mint: MINTS.USDC, amount: usdcAmt, address: usdcVault });
+  }
+  if (usdtAmt > 0) {
+    out.push({ mint: MINTS.USDT, amount: usdtAmt, address: usdtVault });
   }
   return out;
+}
+
+/** Read SOL interface + every canonical SPL interface balance. */
+async function readVaults(rpcUrls: string[]): Promise<VaultHolding[]> {
+  try {
+    const [bal, legacy, t22] = await rpcBatchStrict(
+      rpcUrls,
+      [
+        { method: 'getBalance', params: [HELIUS_RINGS_SOL_INTERFACE] },
+        {
+          method: 'getTokenAccountsByOwner',
+          params: [
+            HELIUS_RINGS_CPI_AUTHORITY,
+            { programId: TOKEN_PROGRAM },
+            { encoding: 'jsonParsed' },
+          ],
+        },
+        {
+          method: 'getTokenAccountsByOwner',
+          params: [
+            HELIUS_RINGS_CPI_AUTHORITY,
+            { programId: TOKEN_2022_PROGRAM },
+            { encoding: 'jsonParsed' },
+          ],
+        },
+      ],
+      8000
+    );
+    const lamports = Number(bal?.value);
+    if (!Number.isFinite(lamports)) throw new Error('SOL interface read failed');
+    const out: VaultHolding[] = [
+      {
+        mint: SOL_MINT,
+        amount: lamports / 1e9,
+        address: HELIUS_RINGS_SOL_INTERFACE,
+      },
+    ];
+    for (const r of [legacy, t22]) {
+      for (const acc of (r?.value || []) as any[]) {
+        const info = acc?.account?.data?.parsed?.info;
+        const mint: string | undefined = info?.mint;
+        const amount = parseFloat(info?.tokenAmount?.uiAmountString || '0');
+        if (!mint || !acc?.pubkey) continue;
+        if (splInterfaceAddress(mint) !== acc.pubkey) continue; // not a Ring vault
+        if (amount > 0) out.push({ mint, amount, address: acc.pubkey });
+      }
+    }
+    const have = new Set(out.map((h) => h.mint));
+    if (!have.has(MINTS.USDC) || !have.has(MINTS.USDT)) {
+      const core = await readCoreVaults(rpcUrls);
+      for (const h of core) {
+        if (!have.has(h.mint)) {
+          out.push(h);
+          have.add(h.mint);
+        }
+      }
+    }
+    return out;
+  } catch (err) {
+    console.error(
+      'Helius Rings full vault enumeration failed, falling back to SOL+USDC+USDT:',
+      err
+    );
+    return readCoreVaults(rpcUrls);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -592,14 +713,21 @@ function buildFlows(
 }
 
 /**
- * TVL (fresh on every call) + public flows (incremental index, advanced by at
- * most a small budget per call so the request path stays fast).
+ * TVL (fresh on every call) + public flows (stored index; request path does
+ * not advance it unless syncMaxTx / syncTimeMs are passed).
  */
 export async function fetchHeliusRings(
   rpcUrls: string[],
   opts: { syncMaxTx?: number; syncTimeMs?: number } = {}
 ): Promise<HeliusRingsResult> {
-  const doSync = Date.now() - lastSyncAt > REQUEST_SYNC_EVERY_MS;
+  // Request path defaults to no sync (cron advances the index). Callers that
+  // want a request-path catch-up must pass syncMaxTx / syncTimeMs explicitly.
+  const syncMaxTx = opts.syncMaxTx ?? 0;
+  const syncTimeMs = opts.syncTimeMs ?? 0;
+  const doSync =
+    syncMaxTx > 0 &&
+    syncTimeMs > 0 &&
+    Date.now() - lastSyncAt > REQUEST_SYNC_EVERY_MS;
   const [vaults, flowRes] = await Promise.all([
     readVaults(rpcUrls),
     (async () => {
@@ -608,8 +736,8 @@ export async function fetchHeliusRings(
           lastSyncAt = Date.now();
           return {
             state: await syncHeliusRingsFlows(rpcUrls, {
-              maxTx: opts.syncMaxTx ?? 100,
-              timeMs: opts.syncTimeMs ?? 4000,
+              maxTx: syncMaxTx,
+              timeMs: syncTimeMs,
             }),
           };
         }
@@ -628,14 +756,10 @@ export async function fetchHeliusRings(
   ]);
   const state = flowRes.state;
 
-  const flowMints = state
-    ? [...Object.keys(state.deposited), ...Object.keys(state.withdrawn)]
-    : [];
-  const prices = await getLlamaPrices([
-    ...vaults.map((v) => v.mint),
-    ...flowMints,
-  ]);
-  if (prices[SOL_MINT]) prices[SOL_MINT].symbol = 'SOL';
+  // Price current vault mints only. Flow USD uses those prices (plus $1
+  // stables); unpriced historical flow assets stay unpriced rather than
+  // blocking TVL with hundreds of llama calls.
+  const prices = await priceVaultMints(vaults.map((v) => v.mint));
 
   let tvl = 0;
   const unpricedMints = new Set<string>();

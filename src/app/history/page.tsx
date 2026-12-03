@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     type: 'website',
     images: [
       {
-        url: `${SITE_URL}/api/og?v=20261112a`,
+        url: `${SITE_URL}/api/og?v=20261203a`,
         width: 1200,
         height: 630,
         alt: 'Shielded Sol — live Solana privacy pool TVL with SOL and USD totals',
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
     description: DESCRIPTION,
     images: [
       {
-        url: `${SITE_URL}/api/og?v=20261112a`,
+        url: `${SITE_URL}/api/og?v=20261203a`,
         width: 1200,
         height: 630,
         alt: 'Shielded Sol — live Solana privacy pool TVL',
