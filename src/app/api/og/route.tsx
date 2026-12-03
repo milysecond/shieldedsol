@@ -594,5 +594,5 @@ async function buildOgImage(): Promise<Response> {
 
 
 export async function GET() {
-  return cachedResponse('og-png-v20261112a', OG_TTL_MS, buildOgImage);
+  return cachedResponse('og-png-v20261203a', OG_TTL_MS, buildOgImage);
 }

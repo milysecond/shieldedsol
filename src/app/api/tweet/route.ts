@@ -3,7 +3,7 @@ import { SITE_URL } from '@/lib/constants';
 import { buildHomepageShare } from '@/lib/share';
 import { signOAuth1, type OAuth1Credentials } from '@/lib/x-oauth';
 
-const OG_IMAGE_URL = `${SITE_URL}/api/og?v=20261112a`;
+const OG_IMAGE_URL = `${SITE_URL}/api/og?v=20261203a`;
 const X_API_BASE = 'https://api.x.com';
 const DEFAULT_EXPECTED_USERNAME = 'ShieldedSol';
 const MAX_TWEET_IMAGE_BYTES = 5 * 1024 * 1024;
