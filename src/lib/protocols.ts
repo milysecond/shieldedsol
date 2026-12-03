@@ -420,7 +420,7 @@ function applySharedStableAndSolPrices(
 ): { pools: Pool[]; tvl: number } {
   let delta = 0;
   const next = pools.map((p) => {
-    const asset = p.asset.toUpperCase();
+    const asset = p.asset.toUpperCase().replace(/\s*\(V\d+\)$/, '');
     let usd = p.usd;
     if (asset === 'SOL' || asset === 'WSOL') usd = p.balance * solPrice;
     else if (asset === 'USDC' || asset === 'USDT') usd = p.balance;
