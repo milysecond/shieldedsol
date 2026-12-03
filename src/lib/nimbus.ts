@@ -11,8 +11,9 @@
  *  - Every SPL / Token-2022 deposit is in a token account owned by a
  *    single vault authority (VaultAuthority PDA).
  *  - Native SOL sits as lamports in one program-owned lamport vault.
- *  - The UMBRA token is reported separately, not in TVL, same as
- *    DefiLlama's "staking" bucket. Robinhood Chain TVL is out of scope.
+ *  - The UMBRA token is included in TVL (official Umbra stats include
+ *    it; DefiLlama still reports it as "staking"). USDC and USDT are
+ *    valued at $1. Robinhood Chain TVL is out of scope.
  */
 import type { Pool } from './protocols';
 import { getLlamaPrices } from './umbra';
@@ -36,9 +37,9 @@ const MAX_ASSET_ROWS = 8;
 
 export interface NimbusResult {
   pools: Pool[];
-  /** TVL excluding the UMBRA token (DefiLlama methodology) */
+  /** TVL including every priced mint (UMBRA token included) */
   tvl: number;
-  /** USD value of UMBRA tokens deposited (DefiLlama "staking") */
+  /** USD value of UMBRA tokens inside the pool (also included in tvl) */
   umbraTokenUsd: number;
   unpriced: number;
 }
@@ -49,7 +50,7 @@ type RpcResponse = { id?: number; result?: any; error?: unknown };
 async function rpcBatch(
   urls: string[],
   reqs: RpcRequest[],
-  timeoutMs = 4000
+  timeoutMs = 8000
 ): Promise<any[]> {
   const body = JSON.stringify(
     reqs.map((r, id) => ({ jsonrpc: '2.0', id, ...r }))
@@ -154,11 +155,8 @@ export async function fetchNimbusOnchain(
       continue;
     }
     const usd = h.amount * p.price;
-    if (h.mint === UMBRA_MINT) {
-      umbraTokenUsd += usd;
-      continue;
-    }
     tvl += usd;
+    if (h.mint === UMBRA_MINT) umbraTokenUsd += usd;
     const symbol = p.symbol.toUpperCase() === 'WSOL' ? 'SOL' : p.symbol.toUpperCase();
     const row = bySymbol.get(symbol);
     if (row) {
@@ -194,8 +192,8 @@ export async function fetchNimbusOnchain(
 }
 
 /**
- * Fallback only: DefiLlama Umbra Privacy V2 Solana TVL (excl. staking
- * and excl. Robinhood Chain). Used when our on-chain read fails.
+ * Fallback only: DefiLlama Umbra Privacy V2 Solana TVL, including the
+ * UMBRA-token "staking" bucket. Robinhood Chain is still excluded.
  */
 export async function fetchNimbusFromLlama(): Promise<number> {
   const res = await fetch('https://api.llama.fi/protocol/umbra-privacy-v2', {
@@ -206,10 +204,16 @@ export async function fetchNimbusFromLlama(): Promise<number> {
   const json = (await res.json()) as {
     currentChainTvls?: Record<string, number>;
   };
-  const solana = Number(json.currentChainTvls?.Solana);
-  if (!Number.isFinite(solana) || !(solana > 0)) {
+  const solana = Number(json.currentChainTvls?.Solana) || 0;
+  const staking =
+    Number(
+      json.currentChainTvls?.['Solana-staking'] ??
+        json.currentChainTvls?.staking
+    ) || 0;
+  const total = solana + staking;
+  if (!Number.isFinite(total) || !(total > 0)) {
     throw new Error('llama Nimbus (Umbra V2) Solana TVL unavailable');
   }
-  return solana;
+  return total;
 }
 

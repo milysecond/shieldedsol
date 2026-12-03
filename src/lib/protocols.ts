@@ -188,12 +188,6 @@ type UmbraHalf = {
 /** Last successful Umbra V1 on-chain read (per isolate) */
 let umbraLastGood: { at: number; value: UmbraHalf } | null = null;
 
-function fmtCompactUsd(n: number): string {
-  if (n >= 1e6) return `$${(n / 1e6).toFixed(1)}M`;
-  if (n >= 1e3) return `$${Math.round(n / 1e3)}k`;
-  return `$${Math.round(n)}`;
-}
-
 /** Last successful Umbra V2 (Nimbus) on-chain read (per isolate) */
 let nimbusLastGood: { at: number; value: UmbraHalf } | null = null;
 
@@ -282,6 +276,7 @@ async function fetchUmbra(): Promise<{
   pools: Pool[];
   tvl: number;
   stats: string;
+  umbraTokenUsd: number;
   stale?: boolean;
 }> {
   const [v1r, v2r] = await Promise.allSettled([readUmbraV1(), readUmbraV2()]);
@@ -311,13 +306,11 @@ async function fetchUmbra(): Promise<{
   if (v1?.source === 'on-chain' && v2?.source === 'on-chain') {
     parts.push('on-chain');
   }
-  if (umbraTokenUsd >= 1) {
-    parts.push(`excl. ${fmtCompactUsd(umbraTokenUsd)} UMBRA deposits`);
-  }
   const stale = !!(v1?.stale || v2?.stale || !v1 || !v2);
   return {
     pools: [...(v1?.pools ?? []), ...v2Pools],
     tvl,
+    umbraTokenUsd,
     stats: parts.join(' · '),
     ...(stale ? { stale: true } : {}),
   };
@@ -416,11 +409,11 @@ async function fetchRings(): Promise<{
 }
 
 /**
- * Align Helius Rings SOL to the shared Jupiter solPrice used by every other
- * protocol, and pin USDC / USDT at $1. Preserves dust in `tvl` that is not
- * listed in the visible pool rows.
+ * Align SOL to the shared Jupiter solPrice used by every other protocol,
+ * and pin USDC / USDT at $1. Preserves dust in `tvl` that is not listed
+ * in the visible pool rows. Used for Helius Rings and Umbra.
  */
-function applySharedPricesToRings(
+function applySharedStableAndSolPrices(
   pools: Pool[],
   tvl: number,
   solPrice: number
@@ -697,8 +690,13 @@ async function buildProtocolsData(): Promise<ProtocolsResponse> {
   let umbraStale = false;
   let umbraError: string | undefined;
   if (umbraResult.status === 'fulfilled') {
-    umbraPools = umbraResult.value.pools;
-    umbraTvl = umbraResult.value.tvl;
+    const priced = applySharedStableAndSolPrices(
+      umbraResult.value.pools,
+      umbraResult.value.tvl,
+      solPrice
+    );
+    umbraPools = priced.pools;
+    umbraTvl = priced.tvl;
     umbraStats = umbraResult.value.stats;
     umbraStale = !!umbraResult.value.stale;
   } else {
@@ -731,7 +729,7 @@ async function buildProtocolsData(): Promise<ProtocolsResponse> {
   let ringsStale = false;
   let ringsError: string | undefined;
   if (ringsResult.status === 'fulfilled') {
-    const priced = applySharedPricesToRings(
+    const priced = applySharedStableAndSolPrices(
       ringsResult.value.pools,
       ringsResult.value.tvl,
       solPrice

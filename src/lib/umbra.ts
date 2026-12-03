@@ -6,14 +6,14 @@
  * and are combined with this V1 TVL on the single Umbra row, with no
  * double counting.
  *
- * Mirrors the DefiLlama adapter projects/umbra-privacy-v1:
- *  - every V1 pool account of the Umbra program owns one SPL token
- *    account holding that pool's deposits.
- *  - UMBRA (the protocol's own token) is reported separately, not in TVL,
- *    same as DefiLlama's "staking" bucket.
- * Prices + symbols come from coins.llama.fi (no key, covers long-tail mints).
+ * Every V1 pool account of the Umbra program owns one SPL token account
+ * holding that pool's deposits. All priced mints are counted in TVL,
+ * including the UMBRA token (official Umbra stats include it; DefiLlama
+ * still reports it separately as "staking"). USDC and USDT are valued at
+ * $1. Prices for other mints come from coins.llama.fi.
  */
 import type { Pool } from './protocols';
+import { MINTS } from './constants';
 
 export const UMBRA_V1_PROGRAM = 'UMBRAD2ishebJTcgCLkTkNUx1v3GyoAgpTRPeWoLykh';
 const UMBRA_V1_POOL_ACCOUNT_SIZE = 176;
@@ -52,9 +52,9 @@ const MIN_PRICE_CONFIDENCE = 0.5;
 
 export interface UmbraResult {
   pools: Pool[];
-  /** TVL excluding the UMBRA token (DefiLlama methodology) */
+  /** TVL including every priced mint (UMBRA token included) */
   tvl: number;
-  /** USD value of UMBRA tokens deposited (DefiLlama "staking") */
+  /** USD value of UMBRA tokens inside the pools (also included in tvl) */
   umbraTokenUsd: number;
   /** count of mints we could not price (excluded from TVL) */
   unpriced: number;
@@ -78,7 +78,7 @@ type RpcResponse = { id?: number; result?: any; error?: unknown };
 async function rpcBatch(
   urls: string[],
   reqs: RpcRequest[],
-  timeoutMs = 4000
+  timeoutMs = 8000
 ): Promise<any[]> {
   const body = JSON.stringify(
     reqs.map((r, id) => ({ jsonrpc: '2.0', id, ...r }))
@@ -109,6 +109,41 @@ async function rpcBatch(
       return out;
     } catch (err) {
       lastErr = err; // try next RPC
+    }
+  }
+  throw new Error(`Umbra RPC batch failed on all RPCs: ${String(lastErr)}`);
+}
+
+/** Accepts a partial batch (null entries) so one failed owner cannot drop TVL. */
+async function rpcBatchLoose(
+  urls: string[],
+  reqs: RpcRequest[],
+  timeoutMs = 8000
+): Promise<(any | null)[]> {
+  const body = JSON.stringify(
+    reqs.map((r, id) => ({ jsonrpc: '2.0', id, ...r }))
+  );
+  let lastErr: unknown = null;
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as RpcResponse[] | RpcResponse;
+      if (!Array.isArray(data)) throw new Error('batch not supported');
+      const byId = new Map(data.map((d) => [d.id, d]));
+      const out = reqs.map((_, i) => {
+        const d = byId.get(i);
+        return d && !d.error && d.result !== undefined ? d.result : null;
+      });
+      if (out.every((x) => x === null)) throw new Error('empty batch');
+      return out;
+    } catch (err) {
+      lastErr = err;
     }
   }
   throw new Error(`Umbra RPC batch failed on all RPCs: ${String(lastErr)}`);
@@ -160,32 +195,53 @@ function parseHoldings(result: any, owner: string): Holding[] {
 export async function getLlamaPrices(
   mints: string[]
 ): Promise<Record<string, { price: number; symbol: string }>> {
-  const out: Record<string, { price: number; symbol: string }> = {};
-  const unique = [...new Set(mints)];
+  const out: Record<string, { price: number; symbol: string }> = {
+    [MINTS.USDC]: { price: 1, symbol: 'USDC' },
+    [MINTS.USDT]: { price: 1, symbol: 'USDT' },
+  };
+  const unique = [...new Set(mints)].filter((m) => !out[m]);
+  unique.sort((a, b) => Number(b === SOL_MINT) - Number(a === SOL_MINT));
+  const batches: string[][] = [];
   for (let i = 0; i < unique.length; i += 50) {
-    const ids = unique
-      .slice(i, i + 50)
-      .map((m) => `solana:${m}`)
-      .join(',');
-    const res = await fetch(`https://coins.llama.fi/prices/current/${ids}`, {
-      signal: AbortSignal.timeout(5000),
-      headers: { Accept: 'application/json' },
-    });
-    if (!res.ok) throw new Error(`llama coins HTTP ${res.status}`);
-    const json = (await res.json()) as {
-      coins?: Record<
-        string,
-        { price?: number; symbol?: string; confidence?: number }
-      >;
-    };
-    for (const [key, c] of Object.entries(json.coins || {})) {
-      const mint = key.replace(/^solana:/, '');
-      if (typeof c.price !== 'number' || !(c.price > 0)) continue;
-      if (typeof c.confidence === 'number' && c.confidence < MIN_PRICE_CONFIDENCE)
-        continue;
-      out[mint] = { price: c.price, symbol: c.symbol || mint.slice(0, 4) };
-    }
+    batches.push(unique.slice(i, i + 50));
   }
+  const results = await Promise.allSettled(
+    batches.map(async (chunk) => {
+      const ids = chunk.map((m) => `solana:${m}`).join(',');
+      const res = await fetch(`https://coins.llama.fi/prices/current/${ids}`, {
+        signal: AbortSignal.timeout(2500),
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) throw new Error(`llama coins HTTP ${res.status}`);
+      const json = (await res.json()) as {
+        coins?: Record<
+          string,
+          { price?: number; symbol?: string; confidence?: number }
+        >;
+      };
+      const part: Record<string, { price: number; symbol: string }> = {};
+      for (const [key, c] of Object.entries(json.coins || {})) {
+        const mint = key.replace(/^solana:/, '');
+        if (typeof c.price !== 'number' || !(c.price > 0)) continue;
+        if (
+          typeof c.confidence === 'number' &&
+          c.confidence < MIN_PRICE_CONFIDENCE
+        ) {
+          continue;
+        }
+        part[mint] = { price: c.price, symbol: c.symbol || mint.slice(0, 4) };
+      }
+      return part;
+    })
+  );
+  for (const r of results) {
+    if (r.status === 'fulfilled') Object.assign(out, r.value);
+    else console.error('llama price batch failed:', r.reason);
+  }
+  // Stables stay at $1 even if llama returns 0.999...
+  out[MINTS.USDC] = { price: 1, symbol: 'USDC' };
+  out[MINTS.USDT] = { price: 1, symbol: 'USDT' };
+  if (out[SOL_MINT]) out[SOL_MINT].symbol = 'SOL';
   return out;
 }
 
@@ -196,23 +252,34 @@ export async function fetchUmbraOnchain(
   const v1Pools = await getV1PoolAccounts(rpcUrls);
   const owners = v1Pools;
 
-  const reqs: RpcRequest[] = [];
-  for (const owner of owners) {
-    for (const programId of [TOKEN_PROGRAM, TOKEN_2022_PROGRAM]) {
-      reqs.push({
-        method: 'getTokenAccountsByOwner',
-        params: [owner, { programId }, { encoding: 'jsonParsed' }],
-      });
-    }
-  }
-  const results = await rpcBatch(rpcUrls, reqs);
-
+  // Chunk so one large all-or-nothing batch cannot time out the whole V1 read.
   const tagged: Holding[] = [];
-  owners.forEach((owner, i) => {
-    for (const r of [results[i * 2], results[i * 2 + 1]]) {
-      for (const h of parseHoldings(r, owner)) tagged.push(h);
+  const CHUNK = 8;
+  for (let i = 0; i < owners.length; i += CHUNK) {
+    const slice = owners.slice(i, i + CHUNK);
+    const reqs: RpcRequest[] = [];
+    for (const owner of slice) {
+      for (const programId of [TOKEN_PROGRAM, TOKEN_2022_PROGRAM]) {
+        reqs.push({
+          method: 'getTokenAccountsByOwner',
+          params: [owner, { programId }, { encoding: 'jsonParsed' }],
+        });
+      }
     }
-  });
+    let results: (any | null)[];
+    try {
+      results = await rpcBatchLoose(rpcUrls, reqs, 8000);
+    } catch (err) {
+      console.error('Umbra V1 token-account chunk failed:', err);
+      continue;
+    }
+    slice.forEach((owner, j) => {
+      for (const r of [results[j * 2], results[j * 2 + 1]]) {
+        if (!r) continue;
+        for (const h of parseHoldings(r, owner)) tagged.push(h);
+      }
+    });
+  }
 
   const prices = await getLlamaPrices(tagged.map((h) => h.mint));
   if (solPrice && solPrice > 0) {
@@ -231,11 +298,8 @@ export async function fetchUmbraOnchain(
       continue;
     }
     const usd = h.amount * p.price;
-    if (h.mint === UMBRA_MINT) {
-      umbraTokenUsd += usd;
-      continue;
-    }
     tvl += usd;
+    if (h.mint === UMBRA_MINT) umbraTokenUsd += usd;
 
     const upper = p.symbol.toUpperCase();
     const symbol = upper === 'WSOL' ? 'SOL' : upper;
@@ -278,18 +342,27 @@ export async function fetchUmbraOnchain(
 }
 
 /**
- * Fallback only: DefiLlama Umbra Privacy V1 Solana TVL (excl. staking).
- * Used when our on-chain read fails, so the row never silently drops to $0.
- * V2 (Nimbus / umbra-privacy-v2) is fetched separately and added on
- * the Umbra row; this helper must stay V1-only so the two are not
- * double-counted.
+ * Fallback only: DefiLlama Umbra Privacy V1 Solana TVL, including the
+ * UMBRA-token "staking" bucket so the fallback matches official stats.
+ * V2 is fetched separately and added on the Umbra row; this helper
+ * must stay V1-only so the two are not double-counted.
  */
 export async function fetchUmbraFromLlama(): Promise<number> {
-  const res = await fetch('https://api.llama.fi/tvl/umbra-privacy-v1', {
+  const res = await fetch('https://api.llama.fi/protocol/umbra-privacy-v1', {
     signal: AbortSignal.timeout(4000),
+    headers: { Accept: 'application/json' },
   });
-  if (!res.ok) throw new Error(`llama tvl umbra-privacy-v1 HTTP ${res.status}`);
-  const total = Number(await res.text());
+  if (!res.ok) throw new Error(`llama protocol umbra-privacy-v1 HTTP ${res.status}`);
+  const json = (await res.json()) as {
+    currentChainTvls?: Record<string, number>;
+  };
+  const solana = Number(json.currentChainTvls?.Solana) || 0;
+  const staking =
+    Number(
+      json.currentChainTvls?.['Solana-staking'] ??
+        json.currentChainTvls?.staking
+    ) || 0;
+  const total = solana + staking;
   if (!Number.isFinite(total) || !(total > 0)) {
     throw new Error('llama Umbra V1 TVL unavailable');
   }
