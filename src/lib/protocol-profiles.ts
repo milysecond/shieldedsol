@@ -57,7 +57,7 @@ const COPY: Record<
     summary:
       'Umbra is a Solana privacy protocol. Umbra V1 runs encrypted pools on the Arcium MPC network, and Umbra V2 is a zero-knowledge shielded pool powered by Nimbus.',
     measured:
-      'Shielded Sol adds the on-chain custody balances of the Umbra V1 (Arcium MPC) pools and the Umbra V2 (Nimbus) shielded pool, priced in USD. When a live read fails, a recent last-good reading is shown and marked stale.',
+      'Shielded Sol adds the on-chain custody balances of every Umbra V1 (Arcium MPC) pool and every Umbra V2 (Nimbus) shielded-pool mint, including the UMBRA token. USDC and USDT are valued at $1 and SOL at the shared site price. When a live read fails, a recent last-good reading is shown and marked stale. Robinhood Chain balances are not included.',
   },
   Cloak: {
     category: 'Shielded pool',
