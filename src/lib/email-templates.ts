@@ -217,12 +217,15 @@ export function addProtocolSubmissionEmail(fields: {
  * {{{RESEND_UNSUBSCRIBE_URL}}} is filled per recipient by Resend.
  */
 export function flowAlertDigestEmail(
-  events: { title: string; body: string; slug?: string | null }[]
+  events: { title: string; body: string; slug?: string | null }[],
+  opts?: { test?: boolean }
 ): { subject: string; html: string; text: string } {
+  const test = !!opts?.test;
   const subject =
-    events.length === 1
+    (test ? 'TEST (admin only, not sent to subscribers): ' : '') +
+    (events.length === 1
       ? events[0].title
-      : `${events[0].title} (+${events.length - 1} more)`;
+      : `${events[0].title} (+${events.length - 1} more)`);
   const items = events
     .map((e) => {
       const href = e.slug ? `${SITE_URL}/p/${e.slug}` : SITE_URL;
@@ -235,13 +238,18 @@ export function flowAlertDigestEmail(
     bodyHtml: items,
     ctaLabel: 'See all flow alerts',
     ctaHref: `${SITE_URL}/alerts`,
-    footerHtml: `<div style="margin-top:10px;"><a href="{{{RESEND_UNSUBSCRIBE_URL}}}" style="color:${MUTED};">Unsubscribe</a> · you get at most 3 alert emails a day</div>`,
+    footerHtml: test
+      ? `<div style="margin-top:10px;color:${MUTED};">One-off delivery check to the site admin. The subscriber list was not emailed.</div>`
+      : `<div style="margin-top:10px;"><a href="{{{RESEND_UNSUBSCRIBE_URL}}}" style="color:${MUTED};">Unsubscribe</a> · you get at most 3 alert emails a day</div>`,
   });
   const text = [
+    ...(test ? ['TEST (admin only, not sent to subscribers).', ''] : []),
     ...events.map((e) => `${e.title}\n${e.body}\n`),
     `All alerts: ${SITE_URL}/alerts`,
     '',
-    'Unsubscribe: {{{RESEND_UNSUBSCRIBE_URL}}}',
+    test
+      ? 'This was a one-off delivery check. The subscriber list was not emailed.'
+      : 'Unsubscribe: {{{RESEND_UNSUBSCRIBE_URL}}}',
   ].join('\n');
   return { subject, html, text };
 }

@@ -219,18 +219,137 @@ export function alertEmailsEnabled(): boolean {
   return process.env.ALERT_EMAILS_ENABLED === '1';
 }
 
+const FROM = 'Shielded Sol <noreply@shieldedsol.com>';
+
+async function countAudience(
+  resend: Resend,
+  audienceId: string
+): Promise<{ total: number; unsubscribed: number; subscribed: number }> {
+  let after: string | undefined;
+  let total = 0;
+  let unsubscribed = 0;
+  for (let page = 0; page < 50; page++) {
+    const { data, error } = await resend.contacts.list({
+      audienceId,
+      limit: 100,
+      ...(after ? { after } : {}),
+    });
+    if (error) {
+      // Newer Resend accounts call these "segments"
+      const retry = await resend.contacts.list({
+        segmentId: audienceId,
+        limit: 100,
+        ...(after ? { after } : {}),
+      });
+      if (retry.error || !retry.data) {
+        throw new Error(error.message || retry.error?.message || 'contacts.list failed');
+      }
+      const rows = retry.data.data || [];
+      total += rows.length;
+      unsubscribed += rows.filter((c) => c.unsubscribed).length;
+      if (!retry.data.has_more || !rows.length) break;
+      after = rows[rows.length - 1].id;
+      continue;
+    }
+    const rows = data?.data || [];
+    total += rows.length;
+    unsubscribed += rows.filter((c) => c.unsubscribed).length;
+    if (!data?.has_more || !rows.length) break;
+    after = rows[rows.length - 1].id;
+  }
+  return { total, unsubscribed, subscribed: total - unsubscribed };
+}
+
+const TEST_EVENT = {
+  title: 'Flow alert delivery check',
+  body:
+    'This is a one-off test sent only to the site admin. The subscriber audience was not emailed. Real flow alerts will look like this (big inflows/outflows and $250K TVL milestones), at most 3 emails a day.',
+  slug: null as string | null,
+};
+
 /**
  * Email unsent recent events to the Resend audience as one broadcast.
  * Resend skips unsubscribed contacts and fills the unsubscribe link.
  * Rate limit: ≤3 alert emails per rolling 24h, ≥3h apart (digest).
+ *
+ * On the first run after enable, also sends one transactional preview to
+ * NOTIFY_EMAIL (gm@metasal.xyz) so we can confirm the from-domain works
+ * without touching the real audience.
  */
-export async function maybeEmailAlerts(): Promise<{ status: string; sent?: number }> {
+export async function maybeEmailAlerts(): Promise<{
+  status: string;
+  sent?: number;
+  audience?: { total: number; subscribed: number; unsubscribed: number };
+  test?: { status: string };
+}> {
   if (!alertEmailsEnabled()) return { status: 'disabled' };
   const apiKey = process.env.RESEND_API_KEY;
   const audienceId = process.env.RESEND_AUDIENCE_ID;
   if (!apiKey || !audienceId) return { status: 'not-configured' };
   await ensureSchema();
   const now = new Date();
+  const nowIso = now.toISOString();
+  const resend = new Resend(apiKey);
+
+  let audience: { total: number; subscribed: number; unsubscribed: number } | undefined;
+  try {
+    audience = await countAudience(resend, audienceId);
+    await executePipeline([
+      upsertState(
+        'email:audience',
+        JSON.stringify({ ...audience, checkedAt: nowIso }),
+        nowIso
+      ),
+    ]);
+  } catch (err) {
+    console.error('audience check failed:', err);
+    await executePipeline([
+      upsertState(
+        'email:audience',
+        JSON.stringify({ ok: false, error: err instanceof Error ? err.message : 'unknown', checkedAt: nowIso }),
+        nowIso
+      ),
+    ]);
+    return { status: 'audience-invalid' };
+  }
+
+  // One-time admin delivery check — never a broadcast.
+  const [testRows] = await executePipeline([
+    { sql: "SELECT value FROM site_state WHERE key = 'email:test_sent'" },
+  ]);
+  let test: { status: string } | undefined;
+  if (!testRows[0]) {
+    const to = process.env.NOTIFY_EMAIL || 'gm@metasal.xyz';
+    const mail = flowAlertDigestEmail([TEST_EVENT], { test: true });
+    const { data, error } = await resend.emails.send({
+      from: FROM,
+      to,
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
+    });
+    if (error || !data?.id) {
+      console.error('admin test email failed:', error);
+      test = { status: 'send-failed' };
+      await executePipeline([
+        upsertState(
+          'email:test_sent',
+          JSON.stringify({ status: 'send-failed', at: nowIso, error: error?.message || 'no id' }),
+          nowIso
+        ),
+      ]);
+    } else {
+      test = { status: 'sent' };
+      await executePipeline([
+        upsertState(
+          'email:test_sent',
+          JSON.stringify({ status: 'sent', at: nowIso, id: data.id }),
+          nowIso
+        ),
+      ]);
+    }
+  }
+
   const since = new Date(now.getTime() - ALERT_RULES.emailMaxEventAgeMs).toISOString();
   const [rows, logRows] = await executePipeline([
     {
@@ -240,7 +359,9 @@ export async function maybeEmailAlerts(): Promise<{ status: string; sent?: numbe
     },
     { sql: "SELECT value FROM site_state WHERE key = 'email:sends'" },
   ]);
-  if (!rows.length) return { status: 'nothing-to-send' };
+  if (!rows.length) {
+    return { status: 'nothing-to-send', audience, test };
+  }
   let sends: string[] = [];
   try {
     sends = JSON.parse(String(logRows[0]?.value ?? '[]'));
@@ -251,14 +372,13 @@ export async function maybeEmailAlerts(): Promise<{ status: string; sent?: numbe
   sends = sends.filter((t) => Date.parse(t) > dayAgo);
   const last = sends.length ? Math.max(...sends.map((t) => Date.parse(t))) : 0;
   if (sends.length >= ALERT_RULES.emailMaxPerDay || now.getTime() - last < ALERT_RULES.emailMinGapMs) {
-    return { status: 'rate-limited' };
+    return { status: 'rate-limited', audience, test };
   }
   const events = rows.map(rowToEvent);
   const mail = flowAlertDigestEmail(events);
-  const resend = new Resend(apiKey);
   const { data, error } = await resend.broadcasts.create({
     segmentId: audienceId,
-    from: 'Shielded Sol <noreply@shieldedsol.com>',
+    from: FROM,
     subject: mail.subject,
     html: mail.html,
     text: mail.text,
@@ -267,15 +387,15 @@ export async function maybeEmailAlerts(): Promise<{ status: string; sent?: numbe
   });
   if (error || !data?.id) {
     console.error('alert broadcast failed:', error);
-    return { status: 'send-failed' };
+    return { status: 'send-failed', audience, test };
   }
-  sends.push(now.toISOString());
+  sends.push(nowIso);
   await executePipeline([
     {
       sql: `UPDATE alert_events SET emailed_at = ? WHERE id IN (${events.map(() => '?').join(',')})`,
-      args: [now.toISOString(), ...events.map((e) => e.id)],
+      args: [nowIso, ...events.map((e) => e.id)],
     },
-    upsertState('email:sends', JSON.stringify(sends), now.toISOString()),
+    upsertState('email:sends', JSON.stringify(sends), nowIso),
   ]);
-  return { status: 'sent', sent: events.length };
+  return { status: 'sent', sent: events.length, audience, test };
 }

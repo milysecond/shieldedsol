@@ -13,3 +13,8 @@ binding = "ASSETS"
 # Single authoritative collector: snapshot + history + flow alerts
 [triggers]
 crons = ["*/10 * * * *"]
+
+# Plain-text flags. Secrets (Resend, Turso, CRON_SECRET, …) are set with
+# `wrangler secret` and are not wiped by deploy.
+[vars]
+ALERT_EMAILS_ENABLED = "1"
