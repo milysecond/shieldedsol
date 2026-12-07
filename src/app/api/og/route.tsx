@@ -3,6 +3,7 @@ import { readFile } from 'fs/promises';
 import { join } from 'path';
 import { SITE_URL } from '@/lib/constants';
 import { getServedProtocols } from '@/lib/snapshot';
+import { getMovers } from '@/lib/movers';
 import { cachedResponse } from '@/lib/edge-cache';
 
 export const runtime = 'nodejs';
@@ -107,37 +108,14 @@ async function buildOgImage(): Promise<Response> {
     }
   }
 
-  // Optional 24h delta from our own total — not Privacy Cash–only Llama
+  // 24h change of the total: median-of-history comparison (see movers.ts)
   try {
-    const histRes = await fetch(
-      `${SITE_URL}/api/v1/history/tvl?range=24h`,
-      { cache: 'no-store', signal: AbortSignal.timeout(6000) }
-    );
-    if (histRes.ok) {
-      const hist = await histRes.json();
-      const pts = Array.isArray(hist?.history)
-        ? hist.history
-        : Array.isArray(hist?.data)
-          ? hist.data
-          : [];
-      if (pts.length >= 2) {
-        const first =
-          Number(pts[0]?.totalTvlUsd ?? pts[0]?.totalTvl ?? pts[0]?.tvl) || 0;
-        const last =
-          Number(
-            pts[pts.length - 1]?.totalTvlUsd ??
-              pts[pts.length - 1]?.totalTvl ??
-              pts[pts.length - 1]?.tvl
-          ) || 0;
-        if (first > 0 && last > 0) {
-          const pct = ((last - first) / first) * 100;
-          if (Math.abs(pct) <= 80) {
-            const isPositive = pct >= 0;
-            change = `${isPositive ? '▲' : '▼'} ${Math.abs(pct).toFixed(1)}% 24h`;
-            changeColor = isPositive ? '#4ade80' : '#f87171';
-          }
-        }
-      }
+    const mv = await getMovers(await getServedProtocols());
+    const pct = mv?.total.h24?.pct;
+    if (pct != null && Number.isFinite(pct) && Math.abs(pct) <= 80) {
+      const isPositive = pct >= 0;
+      change = `${isPositive ? '▲' : '▼'} ${Math.abs(pct).toFixed(1)}% 24h`;
+      changeColor = isPositive ? '#4ade80' : '#f87171';
     }
   } catch {
     /* optional */

@@ -4,6 +4,8 @@
  * methodology, internal links) — the dashboard above it is client-rendered.
  */
 import { programWatchUrl } from '@/lib/constants';
+import { ChangeTag } from '@/components/Movers';
+import type { MoversData } from '@/lib/movers';
 import {
   PROTOCOL_PROFILES,
   type ProtocolProfile,
@@ -35,7 +37,13 @@ function Faq({ items }: { items: { q: string; a: string }[] }) {
   );
 }
 
-function ProtocolTable({ snapshot }: { snapshot: SeoSnapshot | null }) {
+function ProtocolTable({
+  snapshot,
+  movers,
+}: {
+  snapshot: SeoSnapshot | null;
+  movers?: MoversData | null;
+}) {
   const byName = new Map(snapshot?.rows.map((r) => [r.name, r]) || []);
   const ranked = rankedRows(snapshot).map((r) => r.name);
   const order = [
@@ -55,6 +63,8 @@ function ProtocolTable({ snapshot }: { snapshot: SeoSnapshot | null }) {
             <th scope="col">Type</th>
             <th scope="col">Assets</th>
             <th scope="col">TVL (USD)</th>
+            <th scope="col">24h</th>
+            <th scope="col">7d</th>
           </tr>
         </thead>
         <tbody>
@@ -76,6 +86,16 @@ function ProtocolTable({ snapshot }: { snapshot: SeoSnapshot | null }) {
                 <td>{p.category}</td>
                 <td>{p.assets.join(', ') || '—'}</td>
                 <td>{tvl}</td>
+                <td>
+                  {p.category === 'ZK infrastructure' ? '—' : (
+                    <ChangeTag c={movers?.changes[name]?.h24} label="" />
+                  )}
+                </td>
+                <td>
+                  {p.category === 'ZK infrastructure' ? '—' : (
+                    <ChangeTag c={movers?.changes[name]?.d7} label="" />
+                  )}
+                </td>
               </tr>
             );
           })}
@@ -88,6 +108,7 @@ function ProtocolTable({ snapshot }: { snapshot: SeoSnapshot | null }) {
 const NAV = (
   <nav className="seo-links" aria-label="Explore Shielded Sol">
     <a href="/history">TVL history</a>
+    <a href="/alerts">Flow alerts</a>
     <a href="/lookout">Projects to look out for</a>
     <a href="/developers">Free API &amp; OpenAPI</a>
     <a href="/add">Add a protocol</a>
@@ -95,7 +116,13 @@ const NAV = (
   </nav>
 );
 
-export function HomeSeoContent({ snapshot }: { snapshot: SeoSnapshot | null }) {
+export function HomeSeoContent({
+  snapshot,
+  movers,
+}: {
+  snapshot: SeoSnapshot | null;
+  movers?: MoversData | null;
+}) {
   const ranked = rankedRows(snapshot);
   return (
     <section className="seo-content" aria-label="About Solana privacy TVL">
@@ -134,7 +161,7 @@ export function HomeSeoContent({ snapshot }: { snapshot: SeoSnapshot | null }) {
       </div>
 
       <div className="seo-block">
-        <ProtocolTable snapshot={snapshot} />
+        <ProtocolTable snapshot={snapshot} movers={movers} />
       </div>
 
       <div className="seo-block">
@@ -160,11 +187,15 @@ export function HomeSeoContent({ snapshot }: { snapshot: SeoSnapshot | null }) {
 export function ProtocolSeoContent({
   profile: p,
   snapshot,
+  movers,
 }: {
   profile: ProtocolProfile;
   snapshot: SeoSnapshot | null;
+  movers?: MoversData | null;
 }) {
   const row = snapshot?.rows.find((r) => r.name === p.name);
+  const ch = movers?.changes[p.name];
+  const flow = movers?.flows24h.find((m) => m.name === p.name);
   const others = PROTOCOL_PROFILES.filter((x) => x.slug !== p.slug);
   return (
     <section className="seo-content" aria-label={`About ${p.name}`}>
@@ -208,6 +239,19 @@ export function ProtocolSeoContent({
             . Last updated{' '}
             <time dateTime={row.asOf}>{fmtDateTime(row.asOf)}</time>.
           </p>
+        ) : null}
+        {ch && p.category !== 'ZK infrastructure' ? (
+          <div className="change-grid" aria-label={`${p.name} TVL change`}>
+            <ChangeTag c={ch.h24} label="24h" showUsd />
+            <ChangeTag c={ch.d7} label="7d" showUsd />
+            <ChangeTag c={ch.d30} label="30d" showUsd />
+            {flow ? (
+              <ChangeTag
+                c={{ usd: flow.usd, pct: null }}
+                label="net flow 24h (price-adjusted)"
+              />
+            ) : null}
+          </div>
         ) : null}
         <dl className="seo-facts">
           <dt>Type</dt>
