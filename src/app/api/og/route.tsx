@@ -2,7 +2,7 @@ import { ImageResponse } from 'next/og';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
 import { SITE_URL } from '@/lib/constants';
-import { fetchProtocolsData } from '@/lib/protocols';
+import { getServedProtocols } from '@/lib/snapshot';
 import { cachedResponse } from '@/lib/edge-cache';
 
 export const runtime = 'nodejs';
@@ -84,7 +84,7 @@ async function buildOgImage(): Promise<Response> {
 
   // Direct in-process fetch — works on Vercel + Workers (no self-HTTP / host mismatch)
   try {
-    const data = await fetchProtocolsData();
+    const data = await getServedProtocols();
     totalTvl = Number(data?.totalTvl) || 0;
     solPrice = Number(data?.solPrice) || 0;
     protocols = Array.isArray(data?.protocols) ? data.protocols : [];

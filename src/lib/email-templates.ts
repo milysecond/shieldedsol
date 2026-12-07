@@ -12,6 +12,7 @@ function baseLayout(opts: {
   bodyHtml: string;
   ctaLabel?: string;
   ctaHref?: string;
+  footerHtml?: string;
 }): string {
   const cta =
     opts.ctaLabel && opts.ctaHref
@@ -67,6 +68,7 @@ function baseLayout(opts: {
               &nbsp;·&nbsp;
               <a href="https://x.com/shieldedsol" style="color:${MUTED};text-decoration:none;">@shieldedsol</a>
               <div style="margin-top:10px;color:#525252;">Made by Milysec</div>
+              ${opts.footerHtml || ''}
             </td>
           </tr>
         </table>
@@ -206,6 +208,40 @@ export function addProtocolSubmissionEmail(fields: {
     `Anything else: ${fields.notes || '—'}`,
     '',
     SITE_URL,
+  ].join('\n');
+  return { subject, html, text };
+}
+
+/**
+ * Flow-alert digest for the subscriber audience (Resend broadcast).
+ * {{{RESEND_UNSUBSCRIBE_URL}}} is filled per recipient by Resend.
+ */
+export function flowAlertDigestEmail(
+  events: { title: string; body: string; slug?: string | null }[]
+): { subject: string; html: string; text: string } {
+  const subject =
+    events.length === 1
+      ? events[0].title
+      : `${events[0].title} (+${events.length - 1} more)`;
+  const items = events
+    .map((e) => {
+      const href = e.slug ? `${SITE_URL}/p/${e.slug}` : SITE_URL;
+      return `<p style="margin:0 0 14px;"><a href="${href}" style="color:${TEXT};font-weight:600;text-decoration:none;">${e.title}</a><br/><span style="color:${MUTED};">${e.body}</span></p>`;
+    })
+    .join('');
+  const html = baseLayout({
+    preheader: events.map((e) => e.title).join(' · '),
+    title: subject,
+    bodyHtml: items,
+    ctaLabel: 'See all flow alerts',
+    ctaHref: `${SITE_URL}/alerts`,
+    footerHtml: `<div style="margin-top:10px;"><a href="{{{RESEND_UNSUBSCRIBE_URL}}}" style="color:${MUTED};">Unsubscribe</a> · you get at most 3 alert emails a day</div>`,
+  });
+  const text = [
+    ...events.map((e) => `${e.title}\n${e.body}\n`),
+    `All alerts: ${SITE_URL}/alerts`,
+    '',
+    'Unsubscribe: {{{RESEND_UNSUBSCRIBE_URL}}}',
   ].join('\n');
   return { subject, html, text };
 }

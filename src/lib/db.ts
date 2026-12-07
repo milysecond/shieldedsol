@@ -70,7 +70,7 @@ function toArg(a: string | number | null): TursoArg {
   return { type: 'text', value: String(a) };
 }
 
-async function executePipeline(
+export async function executePipeline(
   statements: { sql: string; args?: (string | number | null)[] }[]
 ): Promise<TursoRow[][]> {
   const { url, token } = getTursoConfig();

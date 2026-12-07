@@ -1,10 +1,15 @@
 name = "shieldedsol"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
-main = ".open-next/worker.js"
+# Custom entry: OpenNext fetch + scheduled() for the cron below
+main = "worker.ts"
 workers_dev = true
 preview_urls = true
 
 [assets]
 directory = ".open-next/assets"
 binding = "ASSETS"
+
+# Single authoritative collector: snapshot + history + flow alerts
+[triggers]
+crons = ["*/10 * * * *"]
