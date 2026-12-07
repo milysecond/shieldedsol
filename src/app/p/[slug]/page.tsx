@@ -5,6 +5,8 @@ import { ProtocolSeoContent } from '@/components/SeoContent';
 import { SITE_NAME, SITE_URL } from '@/lib/constants';
 import { getProfileBySlug } from '@/lib/protocol-profiles';
 import { fmtUsd, getSeoSnapshot } from '@/lib/seo-data';
+import { getMovers } from '@/lib/movers';
+import { getServedProtocols } from '@/lib/snapshot';
 import { protocolFaq } from '@/lib/seo-faq';
 import {
   JsonLd,
@@ -82,7 +84,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ProtocolPage({ params }: Props) {
   const { slug } = await params;
   const p = resolve(slug);
-  const snapshot = await getSeoSnapshot();
+  const [snapshot, movers] = await Promise.all([
+    getSeoSnapshot(),
+    getServedProtocols()
+      .then((d) => getMovers(d))
+      .catch(() => null),
+  ]);
   const url = `${SITE_URL}/p/${p.slug}`;
   return (
     <>
@@ -103,7 +110,7 @@ export default async function ProtocolPage({ params }: Props) {
         ]}
       />
       <Dashboard initialProtocolSlug={p.slug}>
-        <ProtocolSeoContent profile={p} snapshot={snapshot} />
+        <ProtocolSeoContent profile={p} snapshot={snapshot} movers={movers} />
       </Dashboard>
     </>
   );

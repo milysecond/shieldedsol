@@ -55,23 +55,38 @@ async function rpcCall(method: string, params: unknown[], timeoutMs = 4000) {
   return null;
 }
 
+/**
+ * RPC helpers THROW when every RPC fails. They used to resolve to 0, which
+ * made a failed read indistinguishable from an empty pool and wrote fake
+ * $0 / partial points into history.
+ */
+function rpcFail(method: string, target: string): never {
+  throw new Error(`${method} failed on all RPCs (${target.slice(0, 8)}…)`);
+}
+
 async function getBalance(address: string): Promise<number> {
   const data = await rpcCall('getBalance', [address]);
-  return (data?.result?.value || 0) / 1e9;
+  const v = data?.result?.value;
+  if (typeof v !== 'number') rpcFail('getBalance', address);
+  return v / 1e9;
 }
 
 /** SPL token account UI amount (e.g. WSOL vault ATA) */
 async function getTokenAccountBalance(address: string): Promise<number> {
   const data = await rpcCall('getTokenAccountBalance', [address]);
-  const ui = data?.result?.value?.uiAmount;
+  const value = data?.result?.value;
+  if (!value) rpcFail('getTokenAccountBalance', address);
+  const ui = value.uiAmount;
   if (typeof ui === 'number' && !Number.isNaN(ui)) return ui;
-  const s = data?.result?.value?.uiAmountString;
+  const s = value.uiAmountString;
   return s ? parseFloat(s) || 0 : 0;
 }
 
 async function getTokenSupply(mint: string): Promise<number> {
   const data = await rpcCall('getTokenSupply', [mint]);
-  return data?.result?.value?.uiAmount || 0;
+  const value = data?.result?.value;
+  if (!value) rpcFail('getTokenSupply', mint);
+  return value.uiAmount || 0;
 }
 
 async function getTokenAccountsByOwner(
@@ -83,7 +98,10 @@ async function getTokenAccountsByOwner(
     { programId: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA' },
     { encoding: 'jsonParsed' },
   ]);
-  const accounts = data?.result?.value || [];
+  if (!Array.isArray(data?.result?.value)) {
+    rpcFail('getTokenAccountsByOwner', owner);
+  }
+  const accounts = data.result.value;
   const balances: Record<string, number> = {};
 
   const mintToLabel: Record<string, string> = {};
@@ -172,6 +190,25 @@ export interface ProtocolsResponse {
   protocols: Protocol[];
   updatedAt: string;
   cached?: boolean;
+  /** false when Jupiter + Llama SOL price both failed (values unreliable) */
+  priceOk?: boolean;
+  /** 'clean' = every pool read fresh; 'degraded' = some rows are last-good */
+  quality?: 'clean' | 'degraded';
+  /** Served from the cron-written snapshot (ISO time it was taken) */
+  snapshotAt?: string;
+  /** 24h / 7d TVL change per protocol (from clean history) */
+  changes?: Record<string, ProtocolChange>;
+}
+
+export interface ChangePoint {
+  usd: number;
+  pct: number | null;
+}
+
+export interface ProtocolChange {
+  h24?: ChangePoint | null;
+  d7?: ChangePoint | null;
+  d30?: ChangePoint | null;
 }
 
 const UMBRA_LAST_GOOD_MAX_AGE_MS = 6 * 60 * 60 * 1000;
@@ -492,8 +529,11 @@ async function fetchArciumStakedArx(): Promise<{
     6000
   );
 
+  if (!Array.isArray(data?.result)) {
+    throw new Error('Arcium getProgramAccounts failed on all RPCs');
+  }
   const accounts: Array<{ account?: { data?: [string, string] } }> =
-    data?.result || [];
+    data.result;
   let stakedArx = 0;
   let operators = 0;
 
@@ -610,14 +650,14 @@ async function buildProtocolsData(): Promise<ProtocolsResponse> {
     fetchRings(),
   ]);
 
-  let solPrice = 180;
+  let solPrice = 0;
   let bonkPrice = 0;
   let orePrice = 0;
   let arxPrice = 0;
   let zecPrice = 0;
   if (priceResult.status === 'fulfilled') {
     const priceData = priceResult.value;
-    solPrice = priceData?.[MINTS.SOL]?.usdPrice || 180;
+    solPrice = priceData?.[MINTS.SOL]?.usdPrice || 0;
     bonkPrice = priceData?.[MINTS.BONK]?.usdPrice || 0;
     orePrice = priceData?.[MINTS.ORE]?.usdPrice || 0;
     arxPrice = priceData?.[MINTS.ARX]?.usdPrice || 0;
@@ -625,6 +665,27 @@ async function buildProtocolsData(): Promise<ProtocolsResponse> {
   } else {
     console.error('Jupiter price fetch error:', priceResult.reason);
   }
+
+  // SOL price is load-bearing for most pools: fall back to DefiLlama rather
+  // than a hard-coded guess. If both fail the read is flagged (priceOk=false)
+  // and never persisted.
+  let priceOk = solPrice > 0;
+  if (!priceOk) {
+    try {
+      const coin = await fetchJson(
+        `https://coins.llama.fi/prices/current/solana:${MINTS.SOL}`,
+        4000
+      );
+      const p = Number(coin?.coins?.[`solana:${MINTS.SOL}`]?.price);
+      if (p > 0) {
+        solPrice = p;
+        priceOk = true;
+      }
+    } catch {
+      /* flagged below */
+    }
+  }
+  if (!priceOk) solPrice = 180; // display-only placeholder; never persisted
 
   // Llama fallback for ARX if Jupiter misses it
   if (!arxPrice) {
@@ -1038,6 +1099,28 @@ async function buildProtocolsData(): Promise<ProtocolsResponse> {
     },
   ];
 
+  // Any pool whose on-chain read rejected is flagged — never a silent $0.
+  const failed = new Map<string, unknown>();
+  const markFailed = (name: string, r: PromiseSettledResult<unknown>) => {
+    if (r.status === 'rejected' && !failed.has(name)) failed.set(name, r.reason);
+  };
+  markFailed('Privacy Cash', pcResult);
+  markFailed('Turbine', turbineResult);
+  markFailed('Vanish Trade', vanishResult);
+  markFailed('Mixoor', mixoorResult);
+  markFailed('Elusiv', elusivResult);
+  markFailed('MagicBlock', magicblockSolResult);
+  markFailed('MagicBlock', magicblockUsdcResult);
+  markFailed('Voidify', voidifyResult);
+  markFailed('Arcium', arciumStakeResult);
+  for (const p of protocols) {
+    const reason = failed.get(p.name);
+    if (reason === undefined || p.error) continue;
+    console.error(`${p.name} read failed:`, reason);
+    p.error = `${p.name} TVL unavailable (on-chain read failed)`;
+    if (p.name === 'Arcium') p.kind = 'pool';
+  }
+
   // live pools by TVL → upcoming → infra → sunset
   const rank = (p: Protocol) => {
     if (p.status === 'sunset') return 3;
@@ -1060,7 +1143,7 @@ async function buildProtocolsData(): Promise<ProtocolsResponse> {
 
   // Total = live pool TVL only (exclude sunset residual + infra/upcoming zeros)
   const totalTvl = protocols.reduce((sum, p) => {
-    if (p.status !== 'live' || p.kind === 'infra') return sum;
+    if (p.status !== 'live' || p.kind === 'infra' || p.error) return sum;
     return sum + (p.tvl || 0);
   }, 0);
 
@@ -1071,7 +1154,26 @@ async function buildProtocolsData(): Promise<ProtocolsResponse> {
     totalTvl,
     protocols,
     updatedAt: new Date().toISOString(),
+    priceOk,
   };
+}
+
+/**
+ * Uncached full read for the cron collector (one authoritative reader).
+ * Rejects on timeout instead of falling back, so a slow read is never
+ * mistaken for a complete one.
+ */
+export async function fetchProtocolsFresh(
+  timeoutMs = 25_000
+): Promise<ProtocolsResponse> {
+  const data = await Promise.race([
+    buildProtocolsData(),
+    new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error('protocols build timeout')), timeoutMs);
+    }),
+  ]);
+  cache = { at: Date.now(), data };
+  return { ...data, cached: false };
 }
 
 export async function fetchProtocolsData(): Promise<ProtocolsResponse> {

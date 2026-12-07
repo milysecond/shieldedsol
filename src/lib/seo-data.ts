@@ -8,6 +8,7 @@ import { cache } from 'react';
 import { getLatestTvlSnapshots, hasTurso } from '@/lib/db';
 import { cachedJson } from '@/lib/edge-cache';
 import { PROTOCOL_PROFILES } from '@/lib/protocol-profiles';
+import { getServedProtocols, withTimeout } from '@/lib/snapshot';
 
 export interface SeoProtocolRow {
   name: string;
@@ -27,6 +28,20 @@ export interface SeoSnapshot {
 const WINDOW_MS = 48 * 60 * 60 * 1000;
 /** Short enough that "last updated" stays within a few minutes of live. */
 export const SEO_SNAPSHOT_TTL_MS = 90_000;
+
+/** Preferred: the cron snapshot every other reader serves */
+async function loadFromServed(): Promise<SeoSnapshot | null> {
+  const data = await withTimeout(getServedProtocols(), 3000, 'served snapshot');
+  if (!data?.protocols?.length || !data.snapshotAt) return null;
+  const byName = new Map(data.protocols.map((p) => [p.name, p]));
+  const asOf = data.snapshotAt;
+  const rows: SeoProtocolRow[] = PROTOCOL_PROFILES.map((pr) => {
+    const p = byName.get(pr.name);
+    const ok = p && !p.error;
+    return { name: pr.name, slug: pr.slug, tvlUsd: ok ? p!.tvl : null, asOf: ok ? asOf : null };
+  });
+  return { totalTvlUsd: data.totalTvl, asOf, rows };
+}
 
 async function loadSeoSnapshot(timeoutMs = 2000): Promise<SeoSnapshot | null> {
   if (!hasTurso()) return null;
@@ -72,9 +87,15 @@ async function loadSeoSnapshot(timeoutMs = 2000): Promise<SeoSnapshot | null> {
 }
 
 async function loadSeoSnapshotCached(): Promise<SeoSnapshot | null> {
-  return cachedJson('seo-snapshot-v1', SEO_SNAPSHOT_TTL_MS, () =>
-    loadSeoSnapshot()
-  );
+  return cachedJson('seo-snapshot-v2', SEO_SNAPSHOT_TTL_MS, async () => {
+    try {
+      const s = await loadFromServed();
+      if (s) return s;
+    } catch (err) {
+      console.error('seo from served snapshot failed:', err);
+    }
+    return loadSeoSnapshot();
+  });
 }
 
 /** Request-deduped (metadata + page share one read) + 90s edge cache */

@@ -1,4 +1,4 @@
-import { fetchProtocolsData } from '@/lib/protocols';
+import { getServedProtocols } from '@/lib/snapshot';
 import {
   jsonErr,
   jsonOk,
@@ -17,7 +17,7 @@ export async function GET(
 ) {
   try {
     const { id } = await context.params;
-    const data = await fetchProtocolsData();
+    const data = await getServedProtocols();
     const name = matchProtocolName(data.protocols, id);
     if (!name) {
       return jsonErr('Protocol not found', 404, {

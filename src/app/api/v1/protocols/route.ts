@@ -1,4 +1,4 @@
-import { fetchProtocolsData } from '@/lib/protocols';
+import { getServedProtocols } from '@/lib/snapshot';
 import { jsonErr, jsonOk, optionsOk, slugifyProtocol } from '@/lib/api-v1';
 
 export async function OPTIONS() {
@@ -7,7 +7,7 @@ export async function OPTIONS() {
 
 export async function GET() {
   try {
-    const data = await fetchProtocolsData();
+    const data = await getServedProtocols();
     const protocols = data.protocols.map((p) => ({
       id: slugifyProtocol(p.name),
       name: p.name,

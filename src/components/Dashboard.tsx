@@ -61,6 +61,27 @@ interface ProtocolsResponse {
   cached?: boolean;
   timestamp?: string;
   updatedAt?: string;
+  changes?: Record<string, { h24?: ChangePt | null; d7?: ChangePt | null; d30?: ChangePt | null }>;
+}
+interface ChangePt {
+  usd: number;
+  pct: number | null;
+}
+
+function chgText(c: ChangePt | null | undefined, label: string, withUsd = false): {
+  text: string;
+  cls: string;
+} | null {
+  if (!c) return null;
+  const cls = c.usd > 0 ? 'up' : c.usd < 0 ? 'down' : 'flat';
+  const arrow = c.usd > 0 ? '▲' : c.usd < 0 ? '▼' : '•';
+  const abs = Math.abs(c.usd);
+  const usd =
+    (c.usd >= 0 ? '+' : '−') +
+    '$' +
+    (abs >= 1e6 ? (abs / 1e6).toFixed(2) + 'M' : abs >= 1e3 ? (abs / 1e3).toFixed(1) + 'K' : Math.round(abs));
+  const pct = c.pct != null ? `${c.pct >= 0 ? '+' : '−'}${Math.abs(c.pct).toFixed(1)}%` : usd;
+  return { text: `${arrow} ${pct}${withUsd && c.pct != null ? ` (${usd})` : ''} ${label}`, cls };
 }
 
 type DisplayUnit = 'sol' | 'usd';
@@ -70,6 +91,8 @@ type DashboardProps = {
   initialProtocolSlug?: string;
   /** Server-rendered SEO/AEO content shown above the footer */
   children?: React.ReactNode;
+  /** Server-rendered strip under the hero (biggest movers) */
+  top?: React.ReactNode;
 };
 
 
@@ -174,6 +197,7 @@ function segmentColor(i: number, _accent = false): string {
 export default function Dashboard({
   initialProtocolSlug = '',
   children,
+  top,
 }: DashboardProps) {
   const [data, setData] = useState<ProtocolsResponse | null>(null);
   const [chartHistory, setChartHistory] = useState<HistoryPoint[]>([]);
@@ -954,6 +978,8 @@ export default function Dashboard({
           </div>
         </div>
 
+        {top}
+
         {error && (
           <div className="error-banner">
             <div>{error}</div>
@@ -1052,6 +1078,12 @@ export default function Dashboard({
                     {share != null && share >= 0.5 && (
                       <span className="proto-pct">{share.toFixed(1)}%</span>
                     )}
+                    {(() => {
+                      const c = chgText(data?.changes?.[name]?.h24, '24h');
+                      return c && !protocol?.error ? (
+                        <span className={`chg proto-chg ${c.cls}`}>{c.text}</span>
+                      ) : null;
+                    })()}
                   </span>
                   <span
                     className={`proto-status num status-${isInfra ? 'infra' : status}`}
@@ -1079,6 +1111,27 @@ export default function Dashboard({
                 {isOpen && !isPlaceholder && protocol && (
                   <div className="proto-details">
                     {stats && <div className="proto-stats">{stats}</div>}
+                    {(() => {
+                      const ch = data?.changes?.[name];
+                      const parts = [
+                        chgText(ch?.h24, '24h', true),
+                        chgText(ch?.d7, '7d', true),
+                      ].filter(Boolean) as { text: string; cls: string }[];
+                      return parts.length ? (
+                        <div className="proto-stats change-grid">
+                          {parts.map((x) => (
+                            <span key={x.text} className={`chg ${x.cls}`}>{x.text}</span>
+                          ))}
+                        </div>
+                      ) : null;
+                    })()}
+                    <a
+                      className="proto-page-link"
+                      href={`/p/${slugifyProtocol(name)}`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {name} TVL history &amp; 30d change →
+                    </a>
                     {protocol.flows?.status === 'complete' && (
                       <div className="proto-stats">
                         Public flows
@@ -1399,9 +1452,14 @@ export default function Dashboard({
           </a>
         </div>
 
-        <div className="subscribe-panel">
+        <div className="subscribe-panel prominent" id="alerts">
+          <p className="subscribe-title">Get flow alerts</p>
+          <p className="subscribe-sub">
+            Big inflows/outflows (≥ $25K and ≥ 10%) and new $250K TVL milestones, at most
+            3 emails a day. Live now on <a href="/alerts">/alerts</a> and <a href="/alerts.xml">RSS</a>.
+          </p>
           {subscribeState === 'success' ? (
-            <p className="subscribe-ok">Subscribed — we&apos;ll ping major TVL moves.</p>
+            <p className="subscribe-ok">Subscribed — we&apos;ll email big flows and milestones.</p>
           ) : (
             <form onSubmit={handleSubscribe} className="subscribe-form">
               <input
@@ -1422,7 +1480,7 @@ export default function Dashboard({
                     />
                   </span>
                 ) : (
-                  'Subscribe'
+                  'Get flow alerts'
                 )}
               </button>
             </form>

@@ -4,6 +4,9 @@ import { HomeSeoContent } from '@/components/SeoContent';
 import { SITE_NAME, SITE_URL } from '@/lib/constants';
 import { PROTOCOL_PROFILES } from '@/lib/protocol-profiles';
 import { getSeoSnapshot } from '@/lib/seo-data';
+import { MoversStrip } from '@/components/Movers';
+import { getMovers, type MoversData } from '@/lib/movers';
+import { getServedProtocols } from '@/lib/snapshot';
 import { homeFaq } from '@/lib/seo-faq';
 import {
   JsonLd,
@@ -27,8 +30,16 @@ export const metadata: Metadata = {
   twitter: { title: `${TITLE} | ${SITE_NAME}`, description: DESCRIPTION },
 };
 
+async function loadMovers(): Promise<MoversData | null> {
+  try {
+    return await getMovers(await getServedProtocols());
+  } catch {
+    return null;
+  }
+}
+
 export default async function HomePage() {
-  const snapshot = await getSeoSnapshot();
+  const [snapshot, movers] = await Promise.all([getSeoSnapshot(), loadMovers()]);
   return (
     <>
       <JsonLd
@@ -51,8 +62,8 @@ export default async function HomePage() {
           faqJsonLd(homeFaq(snapshot)),
         ]}
       />
-      <Dashboard>
-        <HomeSeoContent snapshot={snapshot} />
+      <Dashboard top={<MoversStrip movers={movers} />}>
+        <HomeSeoContent snapshot={snapshot} movers={movers} />
       </Dashboard>
     </>
   );
