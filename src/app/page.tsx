@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { socialMeta } from '@/lib/og-meta';
 import Dashboard from '@/components/Dashboard';
 import { HomeSeoContent } from '@/components/SeoContent';
 import { SITE_NAME, SITE_URL } from '@/lib/constants';
@@ -26,8 +27,12 @@ export const metadata: Metadata = {
   title: { absolute: `${TITLE} | ${SITE_NAME}` },
   description: DESCRIPTION,
   alternates: { canonical: SITE_URL },
-  openGraph: { title: `${TITLE} | ${SITE_NAME}`, description: DESCRIPTION, url: SITE_URL },
-  twitter: { title: `${TITLE} | ${SITE_NAME}`, description: DESCRIPTION },
+  ...socialMeta({
+    title: `${TITLE} | ${SITE_NAME}`,
+    description: DESCRIPTION,
+    url: SITE_URL,
+    alt: 'Shielded Sol — live Solana privacy pool TVL with SOL and USD totals',
+  }),
 };
 
 async function loadMovers(): Promise<MoversData | null> {

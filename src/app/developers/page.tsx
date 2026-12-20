@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { socialMeta } from '@/lib/og-meta';
 import { SITE_NAME, SITE_URL } from '@/lib/constants';
 import MadeByMilysec from '@/components/MadeByMilysec';
 import BrandMark from '@/components/BrandMark';
@@ -8,17 +9,11 @@ export const metadata: Metadata = {
   description:
     'Free public JSON API for Solana privacy protocol TVL: live on-chain balances for Privacy Cash, Helius Rings, Umbra, Cloak and more, plus TVL history and an OpenAPI 3.1 spec. No API key, CORS open.',
   alternates: { canonical: `${SITE_URL}/developers` },
-  openGraph: {
+  ...socialMeta({
     title: 'Solana Privacy TVL API — Free JSON API & OpenAPI',
-    description:
-      'Free public JSON API for Solana privacy protocol TVL: live on-chain balances for Privacy Cash, Helius Rings, Umbra, Cloak and more, plus TVL history and an OpenAPI 3.1 spec. No API key, CORS open.',
+    description: 'Free public JSON API for Solana privacy protocol TVL: live on-chain balances for Privacy Cash, Helius Rings, Umbra, Cloak and more, plus TVL history and an OpenAPI 3.1 spec. No API key, CORS open.',
     url: `${SITE_URL}/developers`,
-  },
-  twitter: {
-    title: 'Solana Privacy TVL API — Free JSON API & OpenAPI',
-    description:
-      'Free public JSON API for Solana privacy protocol TVL: live on-chain balances for Privacy Cash, Helius Rings, Umbra, Cloak and more, plus TVL history and an OpenAPI 3.1 spec. No API key, CORS open.',
-  },
+  }),
 };
 
 const endpoints = [
