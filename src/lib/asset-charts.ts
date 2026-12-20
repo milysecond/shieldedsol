@@ -1,0 +1,310 @@
+/**
+ * Shielded SOL / USDC analytics: asset mix, protocol shares, and 7d / 30d
+ * changes in native units, from Turso pool_balances history.
+ *
+ * "Then" values are medians of all readings in a window around t-7d / t-30d
+ * (same approach as movers.ts), so one odd reading can't fake a change.
+ * Pools are keyed by protocol + asset + address, so pools that share an
+ * asset name (e.g. Voidify's two SOL pools) are tracked separately.
+ *
+ * Native SOL = asset "SOL" / "SOL (V2)". USDC = "USDC" / "USDC (V2)".
+ * Liquid-staked SOL (ZSOL) is counted with the other tokens in the mix.
+ */
+import { executePipeline, hasTurso } from '@/lib/db';
+import { cachedJson } from '@/lib/edge-cache';
+import type { Protocol, ProtocolsResponse } from '@/lib/protocols';
+import { slugifyProtocol } from '@/lib/slug';
+import { isCounted, withTimeout } from '@/lib/snapshot';
+
+const H = 60 * 60 * 1000;
+const DAY = 24 * H;
+
+export type AssetKey = 'SOL' | 'USDC';
+export type PeriodKey = 'd7' | 'd30';
+
+const WINDOWS: Record<PeriodKey, { ago: number; half: number }> = {
+  d7: { ago: 7 * DAY, half: 3 * H },
+  d30: { ago: 30 * DAY, half: 6 * H },
+};
+
+export function assetKey(asset: string): AssetKey | null {
+  const base = asset.replace(/ \(V2\)$/, '');
+  if (base === 'SOL') return 'SOL';
+  if (base === 'USDC') return 'USDC';
+  return null;
+}
+
+function median(xs: number[]): number | null {
+  if (!xs.length) return null;
+  const a = [...xs].sort((x, y) => x - y);
+  const m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+
+export interface ShareSlice {
+  name: string;
+  slug?: string;
+  usd: number;
+  /** native units (SOL / USDC); omitted for mixed groups */
+  amount?: number;
+  pct: number;
+}
+
+export interface ProtocolAssetChange {
+  name: string;
+  slug: string;
+  now: number;
+  then: number;
+  change: number;
+}
+
+export interface AssetPeriod {
+  now: number;
+  then: number;
+  change: number;
+  pct: number | null;
+  /** change valued at the current price */
+  changeUsd: number;
+  byProtocol: ProtocolAssetChange[];
+}
+
+export interface SeriesPoint {
+  /** YYYY-MM-DD (UTC) */
+  day: string;
+  sol: number | null;
+  usdc: number | null;
+}
+
+export interface AssetChartsData {
+  asOf: string;
+  solPrice: number;
+  mix: ShareSlice[];
+  totalUsd: number;
+  totals: Record<AssetKey, { amount: number; usd: number }>;
+  shares: Record<AssetKey, ShareSlice[]>;
+  periods: Record<PeriodKey, Record<AssetKey, AssetPeriod> | null>;
+  series: SeriesPoint[];
+}
+
+const ASSET_SQL = `(asset IN ('SOL', 'SOL (V2)', 'USDC', 'USDC (V2)'))`;
+
+type PoolEntry = { protocol: string; asset: AssetKey; bal: number };
+
+async function loadThen(nowMs: number, k: PeriodKey): Promise<Map<string, PoolEntry>> {
+  const { ago, half } = WINDOWS[k];
+  const c = nowMs - ago;
+  const [rows] = await executePipeline([
+    {
+      sql: `SELECT protocol_name, asset, address, balance FROM pool_balances
+            WHERE timestamp >= ? AND timestamp <= ? AND ${ASSET_SQL}`,
+      args: [new Date(c - half).toISOString(), new Date(c + half).toISOString()],
+    },
+  ]);
+  const acc = new Map<string, { protocol: string; asset: AssetKey; xs: number[] }>();
+  for (const r of rows || []) {
+    const asset = assetKey(String(r.asset));
+    if (!asset) continue;
+    const protocol = String(r.protocol_name);
+    const key = `${protocol}|${r.asset}|${r.address ?? ''}`;
+    const e = acc.get(key) || acc.set(key, { protocol, asset, xs: [] }).get(key)!;
+    e.xs.push(Number(r.balance) || 0);
+  }
+  const out = new Map<string, PoolEntry>();
+  for (const [key, e] of acc) {
+    out.set(key, { protocol: e.protocol, asset: e.asset, bal: median(e.xs) ?? 0 });
+  }
+  return out;
+}
+
+/** Per-timestamp totals, reduced to a daily median per asset */
+async function loadDaily(nowMs: number, counted: Set<string>): Promise<SeriesPoint[]> {
+  const start = new Date(nowMs - 30 * DAY - 12 * H).toISOString();
+  const [rows] = await executePipeline([
+    {
+      sql: `SELECT timestamp, protocol_name, asset, SUM(balance) AS balance FROM pool_balances
+            WHERE timestamp >= ? AND ${ASSET_SQL}
+            GROUP BY timestamp, protocol_name, asset`,
+      args: [start],
+    },
+  ]);
+  const byTs = new Map<string, { SOL: number; USDC: number }>();
+  for (const r of rows || []) {
+    if (!counted.has(String(r.protocol_name))) continue;
+    const asset = assetKey(String(r.asset));
+    if (!asset) continue;
+    const ts = String(r.timestamp);
+    const e = byTs.get(ts) || byTs.set(ts, { SOL: 0, USDC: 0 }).get(ts)!;
+    e[asset] += Number(r.balance) || 0;
+  }
+  const byDay = new Map<string, { SOL: number[]; USDC: number[] }>();
+  for (const [ts, e] of byTs) {
+    const day = ts.slice(0, 10);
+    const d = byDay.get(day) || byDay.set(day, { SOL: [], USDC: [] }).get(day)!;
+    if (e.SOL > 0) d.SOL.push(e.SOL);
+    if (e.USDC > 0) d.USDC.push(e.USDC);
+  }
+  return [...byDay.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([day, d]) => ({ day, sol: median(d.SOL), usdc: median(d.USDC) }))
+    .slice(-31);
+}
+
+function pct(part: number, total: number): number {
+  return total > 0 ? (part / total) * 100 : 0;
+}
+
+async function compute(data: ProtocolsResponse): Promise<AssetChartsData | null> {
+  const protocols: Protocol[] = (data.protocols || []).filter(
+    (p) => isCounted(p) && !p.error
+  );
+  if (!protocols.length) return null;
+  const solPrice = data.solPrice || 0;
+  const nowMs = Date.parse(data.snapshotAt || data.updatedAt) || Date.now();
+
+  // ---- current composition from the served snapshot ----
+  const mixUsd = new Map<string, { usd: number; amount: number }>();
+  const nowPools = new Map<string, PoolEntry>();
+  const shareBy: Record<AssetKey, Map<string, { usd: number; amount: number }>> = {
+    SOL: new Map(),
+    USDC: new Map(),
+  };
+  let totalUsd = 0;
+  for (const p of protocols) {
+    for (const pool of p.pools || []) {
+      const usd = pool.usd || 0;
+      totalUsd += usd;
+      const k = assetKey(pool.asset);
+      const mixName = k ?? (pool.asset.startsWith('OTHER') ? 'Other tokens' : pool.asset.replace(/ \(V2\)$/, ''));
+      const m = mixUsd.get(mixName) || mixUsd.set(mixName, { usd: 0, amount: 0 }).get(mixName)!;
+      m.usd += usd;
+      m.amount += pool.balance || 0;
+      if (!k) continue;
+      const key = `${p.name}|${pool.asset}|${pool.address ?? ''}`;
+      const e = nowPools.get(key) || nowPools.set(key, { protocol: p.name, asset: k, bal: 0 }).get(key)!;
+      e.bal += pool.balance || 0;
+      const s = shareBy[k].get(p.name) || shareBy[k].set(p.name, { usd: 0, amount: 0 }).get(p.name)!;
+      s.usd += usd;
+      s.amount += pool.balance || 0;
+    }
+  }
+
+  // Asset mix: SOL, USDC, USDT, then everything else folded into "Other tokens"
+  const mixOrder = ['SOL', 'USDC', 'USDT'];
+  const mix: ShareSlice[] = [];
+  let rest = 0;
+  for (const name of mixOrder) {
+    const m = mixUsd.get(name);
+    if (m && m.usd > 0) mix.push({ name, usd: m.usd, amount: m.amount, pct: pct(m.usd, totalUsd) });
+  }
+  for (const [name, m] of mixUsd) {
+    if (!mixOrder.includes(name)) rest += m.usd;
+  }
+  if (rest > 0) mix.push({ name: 'Other tokens', usd: rest, pct: pct(rest, totalUsd) });
+
+  const shares = {} as Record<AssetKey, ShareSlice[]>;
+  const totals = {} as Record<AssetKey, { amount: number; usd: number }>;
+  for (const k of ['SOL', 'USDC'] as AssetKey[]) {
+    const entries = [...shareBy[k].entries()].filter(([, v]) => v.amount > 0);
+    const amount = entries.reduce((s, [, v]) => s + v.amount, 0);
+    const usd = entries.reduce((s, [, v]) => s + v.usd, 0);
+    totals[k] = { amount, usd };
+    const sorted = entries.sort((a, b) => b[1].amount - a[1].amount);
+    const top = sorted.slice(0, 5);
+    const tail = sorted.slice(5);
+    shares[k] = top.map(([name, v]) => ({
+      name,
+      slug: slugifyProtocol(name),
+      usd: v.usd,
+      amount: v.amount,
+      pct: pct(v.amount, amount),
+    }));
+    if (tail.length) {
+      const amt = tail.reduce((s, [, v]) => s + v.amount, 0);
+      shares[k].push({
+        name: `${tail.length} smaller pool${tail.length > 1 ? 's' : ''}`,
+        usd: tail.reduce((s, [, v]) => s + v.usd, 0),
+        amount: amt,
+        pct: pct(amt, amount),
+      });
+    }
+  }
+
+  // ---- history ----
+  const periods: AssetChartsData['periods'] = { d7: null, d30: null };
+  let series: SeriesPoint[] = [];
+  if (hasTurso()) {
+    const counted = new Set(protocols.map((p) => p.name));
+    const [t7, t30, daily] = await Promise.all([
+      loadThen(nowMs, 'd7').catch(() => null),
+      loadThen(nowMs, 'd30').catch(() => null),
+      loadDaily(nowMs, counted).catch(() => [] as SeriesPoint[]),
+    ]);
+    series = daily;
+    for (const [pk, then] of [['d7', t7], ['d30', t30]] as [PeriodKey, typeof t7][]) {
+      if (!then || then.size === 0) continue;
+      const res = {} as Record<AssetKey, AssetPeriod>;
+      for (const k of ['SOL', 'USDC'] as AssetKey[]) {
+        const byP = new Map<string, { now: number; then: number }>();
+        for (const e of nowPools.values()) {
+          if (e.asset !== k) continue;
+          const x = byP.get(e.protocol) || byP.set(e.protocol, { now: 0, then: 0 }).get(e.protocol)!;
+          x.now += e.bal;
+        }
+        for (const e of then.values()) {
+          if (e.asset !== k || !counted.has(e.protocol)) continue;
+          const x = byP.get(e.protocol) || byP.set(e.protocol, { now: 0, then: 0 }).get(e.protocol)!;
+          x.then += e.bal;
+        }
+        const byProtocol: ProtocolAssetChange[] = [...byP.entries()]
+          .map(([name, v]) => ({
+            name,
+            slug: slugifyProtocol(name),
+            now: v.now,
+            then: v.then,
+            change: v.now - v.then,
+          }))
+          .filter((r) => r.now > 0.0001 || r.then > 0.0001)
+          .sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+        const now = byProtocol.reduce((s, r) => s + r.now, 0);
+        const thenSum = byProtocol.reduce((s, r) => s + r.then, 0);
+        const change = now - thenSum;
+        const price = k === 'SOL' ? solPrice : 1;
+        res[k] = {
+          now,
+          then: thenSum,
+          change,
+          pct: thenSum > 0 ? (change / thenSum) * 100 : null,
+          changeUsd: change * price,
+          byProtocol,
+        };
+      }
+      periods[pk] = res;
+    }
+  }
+
+  return {
+    asOf: data.snapshotAt || data.updatedAt,
+    solPrice,
+    mix,
+    totalUsd,
+    totals,
+    shares,
+    periods,
+    series,
+  };
+}
+
+/** Cached ~5 min per snapshot */
+export async function getAssetCharts(
+  data: ProtocolsResponse
+): Promise<AssetChartsData | null> {
+  const key = `asset-charts-v1-${data.snapshotAt || data.updatedAt || 'live'}`;
+  try {
+    return await cachedJson(key, 300_000, () =>
+      withTimeout(compute(data), 8000, 'asset-charts')
+    );
+  } catch (err) {
+    console.error('asset charts failed:', err);
+    return null;
+  }
+}
