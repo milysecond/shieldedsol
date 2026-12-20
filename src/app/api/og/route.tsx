@@ -308,20 +308,13 @@ function Footer({ right }: { right: string }) {
 
 /** Up/down triangle drawn with borders: the triangle glyphs are not in the font. */
 function Tri({ up, color, size = 14 }: { up: boolean; color: string; size?: number }) {
-  const half = Math.round(size * 0.6);
+  // Drawn as SVG: Satori renders CSS border triangles as solid squares.
+  const w = Math.round(size * 1.25);
+  const pts = up ? `${w / 2},0 ${w},${size} 0,${size}` : `0,0 ${w},0 ${w / 2},${size}`;
   return (
-    <div
-      style={{
-        display: 'flex',
-        width: 0,
-        height: 0,
-        borderLeft: half + 'px solid transparent',
-        borderRight: half + 'px solid transparent',
-        ...(up
-          ? { borderBottom: size + 'px solid ' + color }
-          : { borderTop: size + 'px solid ' + color }),
-      }}
-    />
+    <svg width={w} height={size} viewBox={`0 0 ${w} ${size}`} style={{ display: 'flex' }}>
+      <polygon points={pts} fill={color} />
+    </svg>
   );
 }
 
