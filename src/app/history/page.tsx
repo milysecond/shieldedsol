@@ -2,6 +2,11 @@ import type { Metadata } from 'next';
 import { socialMeta } from '@/lib/og-meta';
 import HistoryView from '@/components/HistoryView';
 import { SITE_NAME, SITE_URL } from '@/lib/constants';
+import AssetCharts from '@/components/AssetCharts';
+import { getAssetCharts } from '@/lib/asset-charts';
+import { getServedProtocols } from '@/lib/snapshot';
+
+export const dynamic = 'force-dynamic';
 
 const TITLE = 'Solana Privacy TVL History — Charts & All-Time Highs';
 const DESCRIPTION =
@@ -19,6 +24,24 @@ export const metadata: Metadata = {
   }),
 };
 
-export default function HistoryPage() {
-  return <HistoryView />;
+export default async function HistoryPage() {
+  let assets = null;
+  try {
+    assets = await getAssetCharts(await getServedProtocols());
+  } catch {
+    assets = null;
+  }
+  return (
+    <>
+      <HistoryView
+        assetsSection={
+          assets ? (
+            <div className="history-asset-charts">
+              <AssetCharts data={assets} />
+            </div>
+          ) : null
+        }
+      />
+    </>
+  );
 }

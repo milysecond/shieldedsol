@@ -45,7 +45,7 @@ function fmtUpdated(iso: string | null): string {
   return `${date}, ${hh}:${mm} UTC`;
 }
 
-export default function HistoryView() {
+export default function HistoryView({ assetsSection }: { assetsSection?: React.ReactNode } = {}) {
   const [mainPeriod, setMainPeriod] = useState<'24h' | '7d' | '30d' | '90d'>('7d');
   const [mainHistory, setMainHistory] = useState<HistoryPoint[]>([]);
   const [protocols, setProtocols] = useState<ProtocolInfo[]>([]);
@@ -146,6 +146,8 @@ export default function HistoryView() {
           Back to Dashboard
         </a>
       </header>
+
+      {assetsSection}
 
       {/* Stats Grid */}
       <div className="stats-grid">

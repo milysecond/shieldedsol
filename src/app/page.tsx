@@ -6,6 +6,8 @@ import { SITE_NAME, SITE_URL } from '@/lib/constants';
 import { PROTOCOL_PROFILES } from '@/lib/protocol-profiles';
 import { getSeoSnapshot } from '@/lib/seo-data';
 import { MoversStrip } from '@/components/Movers';
+import AssetCharts from '@/components/AssetCharts';
+import { getAssetCharts } from '@/lib/asset-charts';
 import { getMovers, type MoversData } from '@/lib/movers';
 import { getServedProtocols } from '@/lib/snapshot';
 import { homeFaq } from '@/lib/seo-faq';
@@ -43,8 +45,20 @@ async function loadMovers(): Promise<MoversData | null> {
   }
 }
 
+async function loadAssetCharts() {
+  try {
+    return await getAssetCharts(await getServedProtocols());
+  } catch {
+    return null;
+  }
+}
+
 export default async function HomePage() {
-  const [snapshot, movers] = await Promise.all([getSeoSnapshot(), loadMovers()]);
+  const [snapshot, movers, assets] = await Promise.all([
+    getSeoSnapshot(),
+    loadMovers(),
+    loadAssetCharts(),
+  ]);
   return (
     <>
       <JsonLd
@@ -67,7 +81,14 @@ export default async function HomePage() {
           faqJsonLd(homeFaq(snapshot)),
         ]}
       />
-      <Dashboard top={<MoversStrip movers={movers} />}>
+      <Dashboard
+        top={
+          <>
+            <MoversStrip movers={movers} />
+            <AssetCharts data={assets} />
+          </>
+        }
+      >
         <HomeSeoContent snapshot={snapshot} movers={movers} />
       </Dashboard>
     </>
