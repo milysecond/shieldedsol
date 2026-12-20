@@ -220,6 +220,7 @@ export default function Dashboard({
   const [subscribeState, setSubscribeState] = useState<
     'idle' | 'loading' | 'success' | 'error'
   >('idle');
+  const [subscribeError, setSubscribeError] = useState<string | null>(null);
   const lastTvlRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const dataRef = useRef<ProtocolsResponse | null>(null);
@@ -616,6 +617,12 @@ export default function Dashboard({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email }),
         });
+        if (!res.ok && res.status === 400) {
+          const data = (await res.json().catch(() => null)) as { error?: string } | null;
+          setSubscribeError(data?.error || null);
+        } else {
+          setSubscribeError(null);
+        }
         setSubscribeState(res.ok ? 'success' : 'error');
       } catch {
         setSubscribeState('error');
@@ -1486,7 +1493,7 @@ export default function Dashboard({
             </form>
           )}
           {subscribeState === 'error' && (
-            <p className="subscribe-err">Something went wrong. Try again.</p>
+            <p className="subscribe-err">{subscribeError || 'Something went wrong. Try again.'}</p>
           )}
         </div>
 

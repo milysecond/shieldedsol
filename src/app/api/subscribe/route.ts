@@ -4,6 +4,7 @@ import {
   adminNewSubscriberEmail,
   welcomeSubscriberEmail,
 } from '@/lib/email-templates';
+import { isReservedEmailDomain } from '@/lib/email-domains';
 
 export const runtime = 'nodejs';
 export const maxDuration = 15;
@@ -26,6 +27,15 @@ export async function POST(req: NextRequest) {
     email.length > 254
   ) {
     return NextResponse.json({ error: 'Valid email required' }, { status: 400 });
+  }
+
+  // Reserved test domains can never receive mail, and an @example.com contact
+  // makes Resend reject every broadcast to the audience.
+  if (isReservedEmailDomain(email)) {
+    return NextResponse.json(
+      { error: 'Please use a real email address. Test domains like example.com cannot receive alerts.' },
+      { status: 400 }
+    );
   }
 
   const apiKey = process.env.RESEND_API_KEY;
