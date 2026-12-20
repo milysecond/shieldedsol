@@ -1,10 +1,13 @@
 import type { Metadata, Viewport } from 'next';
 import Script from 'next/script';
 import { SITE_URL, SITE_NAME, GA_ID } from '@/lib/constants';
+import { OG_STATIC_IMAGE, OG_STATIC_VIDEO } from '@/lib/og-meta';
 import './globals.css';
 
 /** Bump with OG design changes so X/TG/FB refetch the image */
-const OG_IMAGE = `${SITE_URL}/api/og?v=20261220`;
+// Default preview: static frame 0 of the animated card + looping og:video.
+const OG_IMAGE = OG_STATIC_IMAGE;
+const OG_VIDEO = OG_STATIC_VIDEO;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -24,6 +27,15 @@ export const metadata: Metadata = {
         height: 630,
         alt: 'Shielded Sol — live Solana privacy pool TVL with SOL and USD totals',
         type: 'image/png',
+      },
+    ],
+    videos: [
+      {
+        url: OG_VIDEO,
+        secureUrl: OG_VIDEO,
+        type: 'video/mp4',
+        width: 1200,
+        height: 630,
       },
     ],
   },
