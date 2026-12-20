@@ -387,6 +387,22 @@ export async function maybeEmailAlerts(): Promise<{
   });
   if (error || !data?.id) {
     console.error('alert broadcast failed:', error);
+    // Make delivery failures visible in Turso (site_state) and weekly reports.
+    const errInfo = error as { message?: string; name?: string; statusCode?: number | null } | null;
+    await executePipeline([
+      upsertState(
+        'email:last_error',
+        JSON.stringify({
+          at: nowIso,
+          status: 'send-failed',
+          statusCode: errInfo?.statusCode ?? null,
+          name: errInfo?.name ?? null,
+          message: errInfo?.message ?? 'broadcast create returned no id',
+          eventIds: events.map((e) => e.id),
+        }),
+        nowIso
+      ),
+    ]).catch((e) => console.error('recording email:last_error failed:', e));
     return { status: 'send-failed', audience, test };
   }
   sends.push(nowIso);
@@ -396,6 +412,7 @@ export async function maybeEmailAlerts(): Promise<{
       args: [nowIso, ...events.map((e) => e.id)],
     },
     upsertState('email:sends', JSON.stringify(sends), nowIso),
+    { sql: "DELETE FROM site_state WHERE key = 'email:last_error'" },
   ]);
   return { status: 'sent', sent: events.length, audience, test };
 }
