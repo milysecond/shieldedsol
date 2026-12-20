@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { socialMeta } from '@/lib/og-meta';
 import { SITE_NAME, SITE_URL } from '@/lib/constants';
 import {
   LOOKOUT_ITEMS,
@@ -13,17 +14,11 @@ export const metadata: Metadata = {
   description:
     'Solana privacy rails, hybrids, and infra not yet scored in Shielded Sol live pool TVL — Houdini, Solflare PAL, GoDark, Hinkal, and more.',
   alternates: { canonical: `${SITE_URL}/lookout` },
-  openGraph: {
+  ...socialMeta({
     title: 'Solana Privacy Projects to Watch — Not Yet Tracked',
-    description:
-      'Solana privacy rails, hybrids, and infra not yet scored in Shielded Sol live pool TVL — Houdini, Solflare PAL, GoDark, Hinkal, and more.',
+    description: 'Solana privacy rails, hybrids, and infra not yet scored in Shielded Sol live pool TVL — Houdini, Solflare PAL, GoDark, Hinkal, and more.',
     url: `${SITE_URL}/lookout`,
-  },
-  twitter: {
-    title: 'Solana Privacy Projects to Watch — Not Yet Tracked',
-    description:
-      'Solana privacy rails, hybrids, and infra not yet scored in Shielded Sol live pool TVL — Houdini, Solflare PAL, GoDark, Hinkal, and more.',
-  },
+  }),
 };
 
 const STATUS_HINT: Record<LookoutStatus, string> = {

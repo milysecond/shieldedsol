@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ogImageUrl, socialMeta } from '@/lib/og-meta';
 import { notFound, permanentRedirect } from 'next/navigation';
 import Dashboard from '@/components/Dashboard';
 import { ProtocolSeoContent } from '@/components/SeoContent';
@@ -63,21 +64,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: { absolute: `${title} | ${SITE_NAME}` },
     description,
     alternates: { canonical: url },
-    openGraph: {
+    ...socialMeta({
       title: `${title} | ${SITE_NAME}`,
       description,
       url,
-      siteName: SITE_NAME,
-      type: 'website',
-      images: [{ url: `${SITE_URL}/api/og?v=20261203b`, width: 1200, height: 630 }],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      site: '@shieldedsol',
-      title: `${title} | ${SITE_NAME}`,
-      description,
-      images: [`${SITE_URL}/api/og?v=20261203b`],
-    },
+      image: ogImageUrl({ protocol: p.slug }),
+      alt: `${p.name} on ${SITE_NAME} — live TVL and assets`,
+    }),
   };
 }
 

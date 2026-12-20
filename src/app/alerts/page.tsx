@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ogImageUrl, socialMeta } from '@/lib/og-meta';
 import { SITE_NAME, SITE_URL } from '@/lib/constants';
 import { ALERT_RULES, listAlerts } from '@/lib/alerts';
 import { MoversStrip } from '@/components/Movers';
@@ -18,7 +19,13 @@ export const metadata: Metadata = {
     canonical: `${SITE_URL}/alerts`,
     types: { 'application/rss+xml': `${SITE_URL}/alerts.xml` },
   },
-  openGraph: { title: TITLE, description: DESCRIPTION, url: `${SITE_URL}/alerts` },
+  ...socialMeta({
+    title: TITLE,
+    description: DESCRIPTION,
+    url: `${SITE_URL}/alerts`,
+    image: ogImageUrl({ page: 'alerts' }),
+    alt: 'Shielded Sol — Solana privacy flow alerts',
+  }),
 };
 
 function fmtWhen(iso: string): string {
