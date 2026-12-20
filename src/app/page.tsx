@@ -8,6 +8,7 @@ import { getSeoSnapshot } from '@/lib/seo-data';
 import { MoversStrip } from '@/components/Movers';
 import AssetCharts from '@/components/AssetCharts';
 import { getAssetCharts } from '@/lib/asset-charts';
+import VisitorCounter from '@/components/VisitorCounter';
 import { getMovers, type MoversData } from '@/lib/movers';
 import { getServedProtocols } from '@/lib/snapshot';
 import { homeFaq } from '@/lib/seo-faq';
@@ -90,6 +91,7 @@ export default async function HomePage() {
         }
       >
         <HomeSeoContent snapshot={snapshot} movers={movers} />
+        <VisitorCounter />
       </Dashboard>
     </>
   );
