@@ -3819,3 +3819,57 @@ footer a:hover {
     font-size: 0.95rem;
   }
 }
+
+/* Privacy-friendly visitor counter (homepage) */
+.visitor-counter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  max-width: 48rem;
+  margin: 1.75rem auto 0;
+  padding: 0.7rem 1.1rem;
+  border: 1px solid var(--border2);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.72rem;
+  color: var(--text3);
+  font-variant-numeric: tabular-nums;
+}
+.visitor-counter-title {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.62rem;
+  color: var(--text4);
+}
+.visitor-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+.visitor-dot {
+  width: 6px;
+  height: 6px;
+}
+.visitor-label {
+  color: var(--text3);
+}
+.visitor-value {
+  color: var(--text);
+  font-weight: 600;
+}
+.visitor-note {
+  font-size: 0.62rem;
+  color: var(--text5);
+}
+@media (max-width: 560px) {
+  .visitor-counter {
+    border-radius: 14px;
+    gap: 0.45rem 0.9rem;
+  }
+  .visitor-note {
+    flex-basis: 100%;
+  }
+}
