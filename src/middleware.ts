@@ -14,6 +14,8 @@ export function middleware(request: NextRequest) {
   if (
     pathname === '/' ||
     pathname.startsWith('/p/') ||
+    pathname === '/compare' ||
+    pathname === '/shielded-sol-usdc' ||
     pathname === '/llms.txt' ||
     pathname === '/llms-full.txt' ||
     pathname === '/sitemap.xml'
@@ -25,5 +27,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/', '/p/:path*', '/llms.txt', '/llms-full.txt', '/sitemap.xml'],
+  matcher: ['/', '/p/:path*', '/compare', '/shielded-sol-usdc', '/llms.txt', '/llms-full.txt', '/sitemap.xml'],
 };
