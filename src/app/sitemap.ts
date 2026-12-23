@@ -13,6 +13,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: SITE_URL, lastModified: today, changeFrequency: 'hourly', priority: 1.0 },
     { url: `${SITE_URL}/history`, lastModified: today, changeFrequency: 'daily', priority: 0.8 },
+    { url: `${SITE_URL}/compare`, lastModified: today, changeFrequency: 'hourly', priority: 0.9 },
+    { url: `${SITE_URL}/shielded-sol-usdc`, lastModified: today, changeFrequency: 'hourly', priority: 0.9 },
     { url: `${SITE_URL}/alerts`, lastModified: today, changeFrequency: 'hourly', priority: 0.7 },
     ...PROTOCOL_PROFILES.map((p) => ({
       url: `${SITE_URL}/p/${p.slug}`,

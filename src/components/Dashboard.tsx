@@ -1528,6 +1528,8 @@ export default function Dashboard({
         </div>
         <div className="footer-right">
           <a href="/history">history</a>
+          <a href="/compare">compare</a>
+          <a href="/shielded-sol-usdc">SOL &amp; USDC</a>
           <a href="/lookout">lookout</a>
           <a href="/brand">brand</a>
           <a href="/developers">developers</a>

@@ -37,6 +37,8 @@ export function buildLlmsTxt(snapshot: SeoSnapshot | null): string {
   lines.push(
     `- [Live dashboard](${SITE_URL}/): all Solana privacy protocols ranked by TVL`,
     `- [TVL history](${SITE_URL}/history): historical charts, averages and all-time highs`,
+    `- [Solana privacy protocols compared](${SITE_URL}/compare): live comparison of TVL, 7d/30d change, share of total, assets held and how each protocol works`,
+    `- [How much SOL & USDC is shielded on Solana](${SITE_URL}/shielded-sol-usdc): live shielded SOL and USDC totals, 7d/30d changes and per-protocol breakdown`,
     `- [Look Out](${SITE_URL}/lookout): Solana privacy projects not yet counted in TVL and why`,
     `- [Developers](${SITE_URL}/developers): free public API and OpenAPI spec`,
     `- [Add a protocol](${SITE_URL}/add): submit a Solana privacy protocol for tracking`
@@ -47,6 +49,8 @@ export function buildLlmsTxt(snapshot: SeoSnapshot | null): string {
     `- [GET /api/v1/protocols/{slug}](${SITE_URL}/api/v1/protocols/privacy-cash): one protocol, e.g. privacy-cash, helius-rings, umbra`,
     `- [GET /api/v1/history/tvl?range=30d](${SITE_URL}/api/v1/history/tvl?range=30d): aggregate TVL history`,
     `- [GET /api/v1/history/protocol?protocol=Privacy%20Cash&range=30d](${SITE_URL}/api/v1/history/protocol?protocol=Privacy%20Cash&range=30d): per-protocol history`,
+    `- [GET /api/assets](${SITE_URL}/api/assets): shielded SOL and USDC totals, protocol shares and 7d/30d changes`,
+    `- [GET /api/badge](${SITE_URL}/api/badge): live total TVL badge (SVG); add ?p=<slug> for one protocol`,
     `- [OpenAPI 3.1](${SITE_URL}/api/v1/openapi.json)`
   );
   lines.push('', '## Optional', '');

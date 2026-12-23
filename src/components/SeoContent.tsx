@@ -108,6 +108,8 @@ function ProtocolTable({
 const NAV = (
   <nav className="seo-links" aria-label="Explore Shielded Sol">
     <a href="/history">TVL history</a>
+    <a href="/compare">Compare protocols</a>
+    <a href="/shielded-sol-usdc">Shielded SOL &amp; USDC</a>
     <a href="/alerts">Flow alerts</a>
     <a href="/lookout">Projects to look out for</a>
     <a href="/developers">Free API &amp; OpenAPI</a>
