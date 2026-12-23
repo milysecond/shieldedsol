@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { SITE_URL } from '@/lib/constants';
 import { buildHomepageShare } from '@/lib/share';
 import { signOAuth1, type OAuth1Credentials } from '@/lib/x-oauth';
+import {
+  getValidXAccessToken,
+  isXOAuth2Configured,
+  xOAuth2Secrets,
+} from '@/lib/x-oauth2';
 
 const OG_IMAGE_URL = `${SITE_URL}/api/og?v=20261220`;
 const X_API_BASE = 'https://api.x.com';
@@ -180,8 +185,66 @@ function bytesToBase64(bytes: Uint8Array): string {
 
 type XAccount = { id: string; username: string; name?: string };
 
+type XAuthMode = 'oauth2' | 'oauth1' | 'none';
+
+/** Auth used for X API calls: OAuth 2.0 user token (preferred) or OAuth 1.0a. */
+type XAuth =
+  | { mode: 'oauth2'; accessToken: string }
+  | { mode: 'oauth1'; credentials: OAuth1Credentials };
+
+function hasOAuth1Env(): boolean {
+  return ['X_API_KEY', 'X_API_SECRET', 'X_ACCESS_TOKEN', 'X_ACCESS_TOKEN_SECRET'].every(
+    (k) => !!process.env[k]?.trim()
+  );
+}
+
+/** Which auth mode a request would use right now (no token values exposed). */
+async function detectXAuthMode(): Promise<XAuthMode> {
+  if (isXOAuth2Configured()) {
+    try {
+      if (await getValidXAccessToken()) return 'oauth2';
+    } catch (err) {
+      console.error('X OAuth2 token lookup failed:', err instanceof Error ? err.message : err);
+    }
+  }
+  return hasOAuth1Env() ? 'oauth1' : 'none';
+}
+
+async function loadXAuth(): Promise<{
+  auth: XAuth;
+  secrets: string[];
+  expectedUsername: string;
+}> {
+  if (isXOAuth2Configured()) {
+    let accessToken: string | null = null;
+    try {
+      accessToken = await getValidXAccessToken();
+    } catch (err) {
+      console.error('X OAuth2 token lookup failed:', err instanceof Error ? err.message : err);
+    }
+    if (accessToken) {
+      const expectedUsername = (
+        process.env.X_EXPECTED_USERNAME?.trim() || DEFAULT_EXPECTED_USERNAME
+      ).replace(/^@/, '');
+      return {
+        auth: { mode: 'oauth2', accessToken },
+        secrets: [accessToken, ...xOAuth2Secrets()],
+        expectedUsername,
+      };
+    }
+    if (!hasOAuth1Env()) {
+      throw new TweetApiError(
+        'X OAuth 2.0 is configured but @ShieldedSol is not connected (or its refresh failed). Visit /api/auth/x/start to connect.',
+        503,
+        { missing: ['x_oauth_tokens'] }
+      );
+    }
+  }
+  return loadXCredentials();
+}
+
 function loadXCredentials(): {
-  credentials: OAuth1Credentials;
+  auth: XAuth;
   secrets: string[];
   expectedUsername: string;
 } {
@@ -206,11 +269,14 @@ function loadXCredentials(): {
   ).replace(/^@/, '');
 
   return {
-    credentials: {
+    auth: {
+      mode: 'oauth1',
+      credentials: {
       consumerKey: consumerKey!,
       consumerSecret: consumerSecret!,
       token: token!,
       tokenSecret: tokenSecret!,
+      },
     },
     secrets: [consumerKey!, consumerSecret!, token!, tokenSecret!],
     expectedUsername,
@@ -218,14 +284,20 @@ function loadXCredentials(): {
 }
 
 async function xApiFetch(
-  credentials: OAuth1Credentials,
+  auth: XAuth,
   method: string,
   url: string,
   options?: { json?: unknown; signal?: AbortSignal }
 ): Promise<Response> {
-  const signed = await signOAuth1({ method, url, credentials });
+  let authorization: string;
+  if (auth.mode === 'oauth2') {
+    authorization = `Bearer ${auth.accessToken}`;
+  } else {
+    const signed = await signOAuth1({ method, url, credentials: auth.credentials });
+    authorization = signed.authorization;
+  }
   const headers: Record<string, string> = {
-    Authorization: signed.authorization,
+    Authorization: authorization,
     Accept: 'application/json',
   };
   let body: string | undefined;
@@ -243,13 +315,13 @@ async function xApiFetch(
 }
 
 async function getAuthenticatedAccount(
-  credentials: OAuth1Credentials,
+  auth: XAuth,
   secrets: string[]
 ): Promise<XAccount> {
   let response: Response;
   try {
     response = await xApiFetch(
-      credentials,
+      auth,
       'GET',
       `${X_API_BASE}/2/users/me`,
       { signal: AbortSignal.timeout(15_000) }
@@ -342,7 +414,7 @@ async function fetchOgImage(
 }
 
 async function uploadTweetImage(
-  credentials: OAuth1Credentials,
+  auth: XAuth,
   secrets: string[],
   bytes: Uint8Array
 ): Promise<string> {
@@ -361,7 +433,7 @@ async function uploadTweetImage(
   let uploadRes: Response;
   try {
     uploadRes = await xApiFetch(
-      credentials,
+      auth,
       'POST',
       `${X_API_BASE}/2/media/upload`,
       {
@@ -407,7 +479,7 @@ async function uploadTweetImage(
 }
 
 async function createTweet(
-  credentials: OAuth1Credentials,
+  auth: XAuth,
   secrets: string[],
   text: string,
   mediaId: string
@@ -415,7 +487,7 @@ async function createTweet(
   // https://docs.x.com/x-api/posts/create-post — success is HTTP 201, data.id
   let createRes: Response;
   try {
-    createRes = await xApiFetch(credentials, 'POST', `${X_API_BASE}/2/tweets`, {
+    createRes = await xApiFetch(auth, 'POST', `${X_API_BASE}/2/tweets`, {
       json: {
         text,
         media: { media_ids: [mediaId] },
@@ -489,8 +561,9 @@ export async function GET(request: NextRequest) {
   const dryRun = request.nextUrl.searchParams.get('dry_run') === '1';
 
   try {
-    const { credentials, secrets, expectedUsername } = loadXCredentials();
-    const account = await getAuthenticatedAccount(credentials, secrets);
+    const authMode = await detectXAuthMode();
+    const { auth, secrets, expectedUsername } = await loadXAuth();
+    const account = await getAuthenticatedAccount(auth, secrets);
     assertExpectedAccount(account, expectedUsername);
 
     const { tvlFormatted, change, topBlock, tags } = await fetchTVL();
@@ -501,6 +574,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({
         ok: true,
         dryRun: true,
+        authMode: auth.mode,
+        configuredAuthMode: authMode,
         account,
         tweetText,
         ogStatus: og.status,
@@ -509,8 +584,8 @@ export async function GET(request: NextRequest) {
     }
 
     const og = await fetchOgImage(secrets);
-    const mediaId = await uploadTweetImage(credentials, secrets, og.bytes);
-    const posted = await createTweet(credentials, secrets, tweetText, mediaId);
+    const mediaId = await uploadTweetImage(auth, secrets, og.bytes);
+    const posted = await createTweet(auth, secrets, tweetText, mediaId);
     const tweetUrl = `https://x.com/${account.username}/status/${posted.tweetId}`;
 
     return NextResponse.json({
@@ -520,6 +595,7 @@ export async function GET(request: NextRequest) {
       tweetUrl,
       account,
       mediaAttached: true,
+      authMode: auth.mode,
       tweetText,
       tweet: tweetText,
       result: posted.result,
@@ -529,6 +605,7 @@ export async function GET(request: NextRequest) {
     const body: {
       error: string;
       message: string;
+      authMode?: XAuthMode;
       stage?: TweetStage;
       upstreamStatus?: number;
       upstreamMessage?: string;
@@ -539,6 +616,7 @@ export async function GET(request: NextRequest) {
       error: dryRun ? 'Dry run failed' : 'Failed to post tweet',
       message: error instanceof Error ? error.message : 'Unknown error',
     };
+    body.authMode = await detectXAuthMode().catch(() => 'none' as XAuthMode);
     if (error instanceof TweetApiError) {
       if (error.stage) body.stage = error.stage;
       if (error.upstreamStatus != null) body.upstreamStatus = error.upstreamStatus;
