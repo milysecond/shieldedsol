@@ -22,11 +22,10 @@ export default {
         'x-cron': event.cron,
       },
     });
-    ctx.waitUntil(
-      handler.fetch(req, env, ctx).then(async (res: Response) => {
-        if (!res.ok) console.error('cron tick HTTP', res.status, await res.text());
-      })
-    );
+    // Await directly so the cron can use its full time limit instead of the
+    // shorter limit applied to background waitUntil work.
+    const res: Response = await handler.fetch(req, env, ctx);
+    if (!res.ok) console.error('cron tick HTTP', res.status, await res.text());
   },
 };
 

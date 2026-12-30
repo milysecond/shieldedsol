@@ -116,36 +116,53 @@ async function loadThen(nowMs: number, k: PeriodKey): Promise<Map<string, PoolEn
   return out;
 }
 
-/** Per-timestamp totals, reduced to a daily median per asset */
+/** Daily median per asset of per-timestamp totals, computed in Turso.
+ * Returning ~31 daily rows instead of one row per timestamp, protocol and
+ * asset keeps this query fast as history grows. */
 async function loadDaily(nowMs: number, counted: Set<string>): Promise<SeriesPoint[]> {
+  if (!counted.size) return [];
   const start = new Date(nowMs - 30 * DAY - 12 * H).toISOString();
+  const names = [...counted];
+  const placeholders = names.map(() => '?').join(', ');
   const [rows] = await executePipeline([
     {
-      sql: `SELECT timestamp, protocol_name, asset, SUM(balance) AS balance FROM pool_balances
-            WHERE timestamp >= ? AND ${ASSET_SQL}
-            GROUP BY timestamp, protocol_name, asset`,
-      args: [start],
+      sql: `
+            WITH per_ts AS (
+              SELECT timestamp,
+                SUM(CASE WHEN asset IN ('SOL', 'SOL (V2)') THEN balance ELSE 0 END) AS sol,
+                SUM(CASE WHEN asset IN ('USDC', 'USDC (V2)') THEN balance ELSE 0 END) AS usdc
+              FROM pool_balances
+              WHERE timestamp >= ? AND ${ASSET_SQL}
+                AND protocol_name IN (${placeholders})
+              GROUP BY timestamp
+            ), vals AS (
+              SELECT substr(timestamp, 1, 10) AS day, 'SOL' AS asset, sol AS v FROM per_ts WHERE sol > 0
+              UNION ALL
+              SELECT substr(timestamp, 1, 10) AS day, 'USDC' AS asset, usdc AS v FROM per_ts WHERE usdc > 0
+            ), ranked AS (
+              SELECT day, asset, v,
+                ROW_NUMBER() OVER (PARTITION BY day, asset ORDER BY v) AS rn,
+                COUNT(*) OVER (PARTITION BY day, asset) AS n
+              FROM vals
+            ), med AS (
+              SELECT day, asset, AVG(v) AS median FROM ranked
+              WHERE rn IN ((n + 1) / 2, (n + 2) / 2)
+              GROUP BY day, asset
+            )
+            SELECT day,
+              MAX(CASE WHEN asset = 'SOL' THEN median END) AS sol,
+              MAX(CASE WHEN asset = 'USDC' THEN median END) AS usdc
+            FROM med GROUP BY day ORDER BY day
+            `,
+      args: [start, ...names],
     },
   ]);
-  const byTs = new Map<string, { SOL: number; USDC: number }>();
-  for (const r of rows || []) {
-    if (!counted.has(String(r.protocol_name))) continue;
-    const asset = assetKey(String(r.asset));
-    if (!asset) continue;
-    const ts = String(r.timestamp);
-    const e = byTs.get(ts) || byTs.set(ts, { SOL: 0, USDC: 0 }).get(ts)!;
-    e[asset] += Number(r.balance) || 0;
-  }
-  const byDay = new Map<string, { SOL: number[]; USDC: number[] }>();
-  for (const [ts, e] of byTs) {
-    const day = ts.slice(0, 10);
-    const d = byDay.get(day) || byDay.set(day, { SOL: [], USDC: [] }).get(day)!;
-    if (e.SOL > 0) d.SOL.push(e.SOL);
-    if (e.USDC > 0) d.USDC.push(e.USDC);
-  }
-  return [...byDay.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([day, d]) => ({ day, sol: median(d.SOL), usdc: median(d.USDC) }))
+  return (rows || [])
+    .map((r) => ({
+      day: String(r.day),
+      sol: r.sol == null ? null : Number(r.sol),
+      usdc: r.usdc == null ? null : Number(r.usdc),
+    }))
     .slice(-31);
 }
 
@@ -371,7 +388,16 @@ export async function getAssetCharts(
       if (stored && stored.data.asOf === asOf) return stored.data;
       try {
         const fresh = await withTimeout(compute(data), 8000, 'asset-charts');
-        if (fresh) return fresh;
+        if (fresh) {
+          if (!storedIsUsable(stored)) {
+            try {
+              await writeStored(fresh);
+            } catch (err) {
+              console.error('asset charts store failed:', err);
+            }
+          }
+          return fresh;
+        }
       } catch (err) {
         console.error('asset charts compute failed:', err);
       }
