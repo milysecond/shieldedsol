@@ -167,6 +167,7 @@ export const PROTOCOL_PROFILES: ProtocolProfile[] = PROTOCOL_DEFINITIONS.map(
       linkText:
         ('linkText' in d && d.linkText) ||
         d.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''),
+      metaDescription: copy?.metaDescription,
       summary:
         copy?.summary || `${d.name} is a privacy protocol on Solana.`,
       measured:
