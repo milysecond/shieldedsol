@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     template: `%s | ${SITE_NAME}`,
   },
   description:
-    'Track Solana privacy protocol TVL in real-time. Monitor Privacy Cash, Umbra, Cloak, Helius Rings, and other privacy pools with live balances, historical charts, and TVL alerts.',
+    'Track Solana privacy protocol TVL in real time: Privacy Cash, Umbra, Cloak, Helius Rings and other privacy pools, with live balances, historical charts and TVL alerts.',
   openGraph: {
     siteName: SITE_NAME,
     type: 'website',

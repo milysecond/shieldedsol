@@ -294,15 +294,89 @@ async function compute(data: ProtocolsResponse): Promise<AssetChartsData | null>
   };
 }
 
-/** Cached ~5 min per snapshot */
+const STORE_KEY = 'asset_charts_v1';
+/** A stored result older than this is not served as a fallback */
+const STORED_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+
+type StoredAssetCharts = { savedAt: string; data: AssetChartsData };
+
+/** Last result saved by the cron (one small primary-key read). */
+async function readStored(): Promise<StoredAssetCharts | null> {
+  if (!hasTurso()) return null;
+  try {
+    const [rows] = await executePipeline([
+      { sql: 'SELECT value FROM site_state WHERE key = ?', args: [STORE_KEY] },
+    ]);
+    const raw = rows?.[0]?.value;
+    if (!raw) return null;
+    const parsed = JSON.parse(String(raw)) as StoredAssetCharts;
+    if (!parsed?.data || !parsed.savedAt) return null;
+    return parsed;
+  } catch (err) {
+    console.error('asset charts stored read failed:', err);
+    return null;
+  }
+}
+
+async function writeStored(data: AssetChartsData): Promise<void> {
+  if (!hasTurso()) return;
+  const now = new Date().toISOString();
+  const value: StoredAssetCharts = { savedAt: now, data };
+  await executePipeline([
+    {
+      sql: "INSERT INTO site_state (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+      args: [STORE_KEY, JSON.stringify(value), now],
+    },
+  ]);
+}
+
+function storedIsUsable(s: StoredAssetCharts | null): s is StoredAssetCharts {
+  if (!s) return false;
+  const age = Date.now() - Date.parse(s.savedAt);
+  return Number.isFinite(age) && age < STORED_MAX_AGE_MS;
+}
+
+/**
+ * Cron: compute the asset charts once per snapshot and save them in Turso,
+ * so page and API requests read one small row instead of scanning
+ * pool_balances history on every cold cache. Never throws.
+ */
+export async function precomputeAssetCharts(
+  data: ProtocolsResponse
+): Promise<'saved' | 'empty' | 'error'> {
+  try {
+    const fresh = await withTimeout(compute(data), 20_000, 'asset-charts-cron');
+    if (!fresh) return 'empty';
+    await writeStored(fresh);
+    return 'saved';
+  } catch (err) {
+    console.error('asset charts precompute failed:', err);
+    return 'error';
+  }
+}
+
+/**
+ * Cached ~5 min per snapshot. On a cold cache, use the result the cron saved
+ * for this snapshot; otherwise compute (8 s cap) and fall back to the last
+ * saved result (up to 6 h old) instead of returning nothing.
+ */
 export async function getAssetCharts(
   data: ProtocolsResponse
 ): Promise<AssetChartsData | null> {
-  const key = `asset-charts-v1-${data.snapshotAt || data.updatedAt || 'live'}`;
+  const asOf = data.snapshotAt || data.updatedAt || 'live';
+  const key = 'asset-charts-v1-' + asOf;
   try {
-    return await cachedJson(key, 300_000, () =>
-      withTimeout(compute(data), 8000, 'asset-charts')
-    );
+    return await cachedJson(key, 300_000, async () => {
+      const stored = await readStored();
+      if (stored && stored.data.asOf === asOf) return stored.data;
+      try {
+        const fresh = await withTimeout(compute(data), 8000, 'asset-charts');
+        if (fresh) return fresh;
+      } catch (err) {
+        console.error('asset charts compute failed:', err);
+      }
+      return storedIsUsable(stored) ? stored.data : null;
+    });
   } catch (err) {
     console.error('asset charts failed:', err);
     return null;

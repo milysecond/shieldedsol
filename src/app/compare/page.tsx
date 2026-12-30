@@ -49,11 +49,9 @@ async function loadAll() {
   return { snapshot, served, movers };
 }
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { snapshot } = await loadAll();
-  const live = snapshot ? ` Total shielded TVL ${fmtUsd(snapshot.totalTvlUsd)}.` : '';
+export function generateMetadata(): Metadata {
   const description =
-    `Compare Solana privacy protocols side by side: live TVL, 7-day and 30-day change, share of total shielded value, held assets and how each works — Privacy Cash, Helius Rings, Umbra, Arcium, Cloak and more.${live}`;
+    'Compare Solana privacy protocols side by side: live TVL, 7-day and 30-day change, share of total shielded value, held assets and how each works.';
   return {
     title: { absolute: `${TITLE} | ${SITE_NAME}` },
     description,

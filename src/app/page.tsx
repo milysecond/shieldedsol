@@ -24,7 +24,7 @@ export const dynamic = 'force-dynamic';
 
 const TITLE = 'Solana Privacy Protocols — Live TVL Tracker';
 const DESCRIPTION =
-  'Live TVL of every Solana privacy protocol: Privacy Cash, Helius Rings, Umbra, Cloak, Arcium, MagicBlock, Mixoor and more. On-chain shielded pool balances, history, rankings and a free API.';
+  'Live TVL of every Solana privacy protocol: Privacy Cash, Helius Rings, Umbra, Cloak, Arcium and more. On-chain balances, history, rankings and a free API.';
 
 export const metadata: Metadata = {
   title: { absolute: `${TITLE} | ${SITE_NAME}` },

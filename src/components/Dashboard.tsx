@@ -93,6 +93,8 @@ type DashboardProps = {
   children?: React.ReactNode;
   /** Server-rendered strip under the hero (biggest movers) */
   top?: React.ReactNode;
+  /** False on /p/[slug], where the protocol heading is the page H1 */
+  brandAsHeading?: boolean;
 };
 
 
@@ -198,6 +200,7 @@ export default function Dashboard({
   initialProtocolSlug = '',
   children,
   top,
+  brandAsHeading = true,
 }: DashboardProps) {
   const [data, setData] = useState<ProtocolsResponse | null>(null);
   const [chartHistory, setChartHistory] = useState<HistoryPoint[]>([]);
@@ -874,7 +877,11 @@ export default function Dashboard({
               height={88}
             />
           </div>
-          <h1 className="hero-title">Shielded Sol</h1>
+          {brandAsHeading ? (
+            <h1 className="hero-title">Shielded Sol</h1>
+          ) : (
+            <p className="hero-title">Shielded Sol</p>
+          )}
           <div
             className={`hero-tvl${loading && !data ? ' loading-tvl' : ' revealed'}`}
           >

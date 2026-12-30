@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 const TITLE = 'Solana Privacy TVL History — Charts & All-Time Highs';
 const DESCRIPTION =
-  'Historical TVL for Solana privacy protocols — Privacy Cash, Helius Rings, Umbra, Cloak and more. Daily charts, protocol breakdowns, averages and all-time highs from on-chain data.';
+  'Historical TVL for Solana privacy protocols: Privacy Cash, Helius Rings, Umbra, Cloak and more. Daily charts, protocol breakdowns, averages and all-time highs.';
 
 export const metadata: Metadata = {
   title: TITLE,
