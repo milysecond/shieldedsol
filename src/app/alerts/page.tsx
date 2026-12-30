@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 const TITLE = 'Solana Privacy Flow Alerts — Big Inflows, Outflows & TVL Milestones';
 const DESCRIPTION =
-  'Live alerts when a Solana privacy pool (Privacy Cash, Helius Rings, Umbra, Cloak…) sees a large net inflow or outflow, or total privacy TVL passes a new milestone. RSS and JSON available.';
+  'Live alerts when a Solana privacy pool sees a large net inflow or outflow, or total privacy TVL passes a new milestone. RSS and JSON available.';
 
 export const metadata: Metadata = {
   title: { absolute: `${TITLE} | ${SITE_NAME}` },

@@ -8,7 +8,7 @@ import CopySnippet from '@/components/CopySnippet';
 export const metadata: Metadata = {
   title: 'Solana Privacy TVL API — Free JSON API, Badge & OpenAPI',
   description:
-    'Free public JSON API for Solana privacy protocol TVL: live on-chain balances for Privacy Cash, Helius Rings, Umbra, Cloak and more, plus TVL history, shielded SOL/USDC data, an embeddable live TVL badge and an OpenAPI 3.1 spec. No API key, CORS open.',
+    'Free JSON API for Solana privacy protocol TVL: live on-chain balances, TVL history, shielded SOL/USDC data, a live TVL badge and OpenAPI spec. No API key.',
   alternates: { canonical: `${SITE_URL}/developers` },
   ...socialMeta({
     title: 'Solana Privacy TVL API — Free JSON API, Badge & OpenAPI',

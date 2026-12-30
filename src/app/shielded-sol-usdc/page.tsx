@@ -63,13 +63,9 @@ function dir(n: number): string {
   return n > 0 ? 'up' : n < 0 ? 'down' : 'flat';
 }
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { assets } = await load();
-  const live = assets
-    ? ` Currently ${sol(assets.totals.SOL.amount)} (${fmtUsd(assets.totals.SOL.usd)}) and ${usdc(assets.totals.USDC.amount)}.`
-    : '';
+export function generateMetadata(): Metadata {
   const description =
-    `Live totals of SOL and USDC held in Solana privacy pools, with USD value, 7-day and 30-day changes, and a protocol-by-protocol breakdown.${live}`;
+    'Live totals of SOL and USDC held in Solana privacy pools, with USD value, 7-day and 30-day changes, and a protocol-by-protocol breakdown.';
   return {
     title: { absolute: `${TITLE} | ${SITE_NAME}` },
     description,

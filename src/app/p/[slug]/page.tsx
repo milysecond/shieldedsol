@@ -55,10 +55,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       : p.category === 'ZK infrastructure'
         ? `${p.name} — Solana ZK Privacy Infrastructure`
         : `${p.name} TVL — Live Solana Privacy Pool Stats`;
-  const description = `${p.summary}${tvlBit} Live on-chain balances, assets and history on ${SITE_NAME}.`.slice(
-    0,
-    300
-  );
+  const description =
+    p.metaDescription ??
+    `${p.summary}${tvlBit} Live on-chain balances, assets and history on ${SITE_NAME}.`.slice(
+      0,
+      160
+    );
   const url = `${SITE_URL}/p/${p.slug}`;
   return {
     title: { absolute: `${title} | ${SITE_NAME}` },
@@ -102,7 +104,7 @@ export default async function ProtocolPage({ params }: Props) {
           faqJsonLd(protocolFaq(p, snapshot)),
         ]}
       />
-      <Dashboard initialProtocolSlug={p.slug}>
+      <Dashboard initialProtocolSlug={p.slug} brandAsHeading={false}>
         <ProtocolSeoContent profile={p} snapshot={snapshot} movers={movers} />
       </Dashboard>
     </>

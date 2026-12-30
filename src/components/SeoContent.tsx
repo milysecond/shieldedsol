@@ -206,9 +206,9 @@ export function ProtocolSeoContent({
         <span>{p.name}</span>
       </nav>
       <div className="seo-block">
-        <h2>
+        <h1>
           {p.name} TVL{p.status === 'sunset' ? ' (sunset)' : ''}
-        </h2>
+        </h1>
         <p>{p.summary}</p>
         <p>
           <a

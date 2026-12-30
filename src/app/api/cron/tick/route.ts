@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { RPC_URLS } from '@/lib/protocols';
 import { syncHeliusRingsFlows } from '@/lib/helius-rings';
-import { collectSnapshot } from '@/lib/snapshot';
+import { collectSnapshot, getServedProtocols, type CollectResult } from '@/lib/snapshot';
 import { detectAlerts, maybeEmailAlerts } from '@/lib/alerts';
+import { precomputeAssetCharts } from '@/lib/asset-charts';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +19,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   const started = Date.now();
+  let collected: CollectResult | null = null;
   const out: Record<string, unknown> = {};
 
   // Advance the Helius Rings public flow index once an hour (first run of
@@ -34,6 +36,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const res = await collectSnapshot();
+    collected = res;
     out.snapshot = {
       status: res.status,
       reason: res.reason,
@@ -60,6 +63,15 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error('cron tick failed:', err);
     out.error = err instanceof Error ? err.message : String(err);
+  }
+  // Precompute shielded SOL / USDC charts for this snapshot. Non-fatal.
+  try {
+    out.assetCharts = await precomputeAssetCharts(
+      collected?.data ?? (await getServedProtocols())
+    );
+  } catch (err) {
+    console.error('asset charts precompute failed:', err);
+    out.assetCharts = 'error';
   }
   out.ms = Date.now() - started;
   console.log('cron tick', JSON.stringify(out));
